@@ -45,6 +45,8 @@ async def api_product_key(request: web.Request) -> web.Response:
     if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", key):
         return web.json_response({"error": "Product key must contain 1–64 letters or digits"}, status=400)
     if key == device.mqtt_product_key:
+        device.mqtt_product_key_source = "manual"
+        request.app["registry"].save()
         return web.json_response({"ok": True, "product_key": key})
     if device.mqtt_connected:
         return web.json_response({"error": "Disconnect the device from MQTT before changing its product key"}, status=409)
@@ -53,6 +55,7 @@ async def api_product_key(request: web.Request) -> web.Response:
     if other is not None and other is not device:
         return web.json_response({"error": "This MQTT identity is already used by another device"}, status=409)
     device.mqtt_product_key = key
+    device.mqtt_product_key_source = "manual"
     registry.save()
     return web.json_response({"ok": True, "product_key": key})
 

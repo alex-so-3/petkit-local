@@ -137,6 +137,7 @@ class Device:
     wire_type: str = ""
 
     mqtt_product_key: str = field(default_factory=generate_product_key)
+    mqtt_product_key_source: str = "generated"
     mqtt_device_name: str = ""
     mqtt_device_secret: str = field(default_factory=generate_device_secret)
 
@@ -399,6 +400,7 @@ class Device:
             # lowercase codename and is refused (`http/cloud_fetch.py`).
             "wire_type": self.wire_type,
             "mqtt_product_key": self.mqtt_product_key,
+            "mqtt_product_key_source": self.mqtt_product_key_source,
             "mqtt_device_name": self.mqtt_device_name,
             "mqtt_device_secret": self.mqtt_device_secret,
             "api_secret": self.api_secret,
@@ -426,6 +428,7 @@ class Device:
             wire_type=data.get("wire_type", ""),
         )
         d.mqtt_product_key = data.get("mqtt_product_key", d.mqtt_product_key)
+        d.mqtt_product_key_source = data.get("mqtt_product_key_source", "unknown")
         d.mqtt_device_name = data.get("mqtt_device_name", d.mqtt_device_name)
         d.mqtt_device_secret = data.get("mqtt_device_secret", d.mqtt_device_secret)
         d.api_secret = data.get("api_secret", d.api_secret)

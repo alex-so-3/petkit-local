@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from aiohttp import web
 
@@ -19,7 +20,7 @@ from petkit_local.http.handlers.iot_device_info import self_mqtt_host
 from petkit_local.http.middleware import API_PREFIX, PROXY_OUTCOME, Handler
 from petkit_local.http.middleware.logging import _short, _text_or_none
 from petkit_local.http.proxy import forward, resolve_upstream
-from petkit_local.http.redact import RedactionPolicy
+from petkit_local.http.redact import RedactionPolicy, redact_body
 from petkit_local.media.crypto import resolve_key_string
 from petkit_local.utils.capture import capture_record
 
@@ -252,6 +253,7 @@ async def proxy_middleware(request: web.Request, handler: Handler) -> web.Stream
         if exchange is None:
             return local
 
+        _adopt_esp32_product_key(request, device, exchange)
         await _record_exchange(request, device, exchange, body=body, local=local)
         _note_outcome(request, exchange)
 
@@ -270,6 +272,32 @@ async def proxy_middleware(request: web.Request, handler: Handler) -> web.Stream
     except Exception:
         log.exception("PROXY: failed on %s, serving the local answer", request.path)
         return local
+
+
+def _adopt_esp32_product_key(request: web.Request, device, exchange) -> None:
+    """Keep an observed product identity without adopting cloud secrets."""
+    endpoint = request.path.rstrip("/").rsplit("/", 1)[-1]
+    if (endpoint not in {"dev_iot_device_info", "dev_only_iot_device_info",
+                         "dev_only_iot_device_info_v2"}
+            or not exchange.usable or device.is_next_gen or device.mqtt_connected
+            or device.mqtt_product_key_source != "generated"):
+        return
+    key = (exchange.captured.get("mqtt") or {}).get("product_key")
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", key):
+        return
+    registry = request.app["registry"]
+    other = registry.by_mqtt_name(key, device.mqtt_device_name)
+    if other is not None and other is not device:
+        return
+    device.mqtt_product_key = key
+    device.mqtt_product_key_source = "observed"
+    registry.save()
+    # Re-run all content-keyed redactions with the adopted identity before
+    # sending: the cloud host, device name and secret still never escape.
+    redacted = redact_body(exchange.upstream_body, endpoint=request.path,
+                           policy=_build_policy(request, device))
+    exchange.body, exchange.records, exchange.captured = (
+        redacted.body, redacted.records, redacted.captured)
 
 
 def _local_socket(request: web.Request) -> tuple[str, int] | None:

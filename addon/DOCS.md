@@ -184,7 +184,10 @@ Bluetooth at all.
   key** to the `productKey` observed in the PetKit API response. Disconnect
   the device from MQTT first, save the key, and restart the device. The local
   device name and secret stay unchanged. Captures can contain credentials, so
-  do not share the raw response. The key's exact role is not yet established.
+  do not share the raw response. New ESP32 devices automatically retain the
+  key if proxy mode sees a successful PetKit credential response. Existing
+  identities are left alone; offline provisioning cannot discover that key.
+  The key's exact role is not yet established.
 - **Device connects but then does nothing:** power-cycle it before investigating
   anything else. The firmware can abort its own start-up sequence part-way and
   carry on looking healthy — the process stays alive and the MQTT session
