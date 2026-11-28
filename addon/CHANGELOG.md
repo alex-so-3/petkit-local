@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.3 — 2026-11-28
+
+- Add T4 litter level calibration support, including a Home Assistant button to
+  finish calibration, status reporting, and calibration event handling.
+- Add an optional Aliyun-style MQTT hostname for ESP32 devices and correct T4
+  MQTT credential responses.
+
 ## 2.2.2 — 2026-11-24
 
 - Fix MQTT TLS broker startup with newer amqtt releases.
