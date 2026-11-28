@@ -532,6 +532,18 @@ onAction('ble-unpair', async el => {
 
 // An empty box means "no override", which is a real value here and not a
 // missing one — it hands the device back to whatever it reported for itself.
+onAction('set-product-key', async el => {
+  const key = el.closest('.ctrl').querySelector('[data-input="product-key"]').value.trim();
+  const r = await api('devices/' + el.dataset.id + '/product-key', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ product_key: key }),
+  });
+  if (!r.ok) return toast('Error: ' + (r.error || 'failed'));
+  toast('Product key saved. Restart the device so it requests its MQTT identity again.');
+  loadDevices();
+});
+
 onAction('set-timezone', el => {
   const box = el.closest('.ctrl').querySelector('[data-input="tz-offset"]');
   const raw = (box.value || '').trim();
@@ -696,6 +708,13 @@ function renderPanelBody(d) {
       .join('')}</div></div>`
       : ''
   }
+
+  <div class="card"><h3>MQTT product key</h3>
+    <p class="sub">If your device requires its original product key, enter the value observed from PetKit. Disconnect it from MQTT first, then restart it after saving.</p>
+    <div class="ctrls"><label class="ctrl"><span>Product key</span><span class="cn">
+      <input type="text" maxlength="64" value="${esc(d.pk)}" data-input="product-key">
+      <button class="mini" data-action="set-product-key" data-id="${esc(d.id)}">Save</button>
+    </span></label></div></div>
 
   ${
     d.timezoneInfo

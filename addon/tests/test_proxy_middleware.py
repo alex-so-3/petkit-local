@@ -645,6 +645,57 @@ async def test_routine_polling_does_not_fill_the_attempts_table(event_store: Eve
         await up.close()
 
 
+async def test_esp32_adopts_observed_product_key_without_cloud_secrets(tmp_path):
+    async def cloud(request):
+        return web.json_response({"result": {"productKey": "a54dw3GX0NZ",
+            "deviceName": "cloudname", "deviceSecret": "cloudsecret",
+            "mqttHost": "cloud.example", "iotInstanceId": "cloudinstance"}})
+
+    path = tmp_path / "devices.json"
+    reg = DeviceRegistry(path)
+    device = reg.get_or_create(petkit_id=100, device_type="t4", serial_number="SN100")
+    name, secret = device.mqtt_device_name, device.mqtt_device_secret
+    up, base = await _cloud(cloud)
+    client, _ = await _device_app(_config(proxy_upstream=base, proxy_mode=True), registry=reg)
+    try:
+        response = await client.post("/6/t4/dev_iot_device_info", headers=HDR)
+        result = (await response.json())["result"]
+        assert result["productKey"] == "a54dw3GX0NZ"
+        assert result["deviceName"] == name and result["deviceSecret"] == secret
+        assert result["mqttHost"] != "cloud.example"
+        assert DeviceRegistry(path).get(100).mqtt_product_key == "a54dw3GX0NZ"
+        assert device.mqtt_product_key_source == "observed"
+    finally:
+        await close_proxy_session(client.app)
+        await client.close()
+        await up.close()
+
+
+async def test_product_key_adoption_preserves_existing_or_active_identity():
+    async def cloud(request):
+        return web.json_response({"result": {"productKey": "cloudkey",
+            "deviceName": "cloudname", "deviceSecret": "cloudsecret",
+            "mqttHost": "cloud.example"}})
+
+    up, base = await _cloud(cloud)
+    reg = DeviceRegistry()
+    device = reg.get_or_create(petkit_id=100, device_type="t4", serial_number="SN100")
+    client, _ = await _device_app(_config(proxy_upstream=base, proxy_mode=True), registry=reg)
+    try:
+        original = device.mqtt_product_key
+        for source, connected in (("unknown", False), ("manual", False),
+                                  ("observed", False), ("generated", True)):
+            device.mqtt_product_key_source = source
+            device.mqtt_connected = connected
+            response = await client.post("/6/t4/dev_iot_device_info", headers=HDR)
+            assert (await response.json())["result"]["productKey"] == original
+            assert device.mqtt_product_key == original
+    finally:
+        await close_proxy_session(client.app)
+        await client.close()
+        await up.close()
+
+
 async def test_a_partial_mqtt_credential_capture_is_discarded():
     """Half an identity has `mqtt/upstream.py` dialling an empty host every 10s
     forever, with nothing but a warning to say why."""
