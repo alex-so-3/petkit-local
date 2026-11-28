@@ -209,6 +209,21 @@ def test_mqtt_cleaning_cycle_is_one_card():
         "light_over", "work_start"]
 
 
+def test_t4_calibration_start_and_completion_make_one_card():
+    """T4 code 18 is done only in its model-specific HTTP namespace."""
+    rows = [
+        _ev(1, 1, 100.0, "3", "cleaning", related_event="calibration"),
+        _ev(2, 1, 120.0, "18", "cleaning", related_event="calibration"),
+    ]
+    for row in rows:
+        row["device_type"] = "t4"
+
+    sessions = ingest.group_sessions(rows)
+    assert len(sessions) == 1
+    assert sessions[0]["event_type"] == "18"
+    assert [event["event_type"] for event in sessions[0]["sub_events"]] == ["3"]
+
+
 def test_from_file_info_requires_file_id():
     dev = _Dev(petkit_id=1)
     try:
@@ -429,6 +444,19 @@ def test_episode_media_lands_on_one_line_only():
     carriers = [s for s in subs if s["media"]]
     assert len(carriers) == 1
     assert carriers[0]["event_type"] == "5"
+
+
+def test_t4_calibration_completion_carries_episode_media():
+    waste = {"category": "wasteCheck", "file_id": "w1"}
+    events = [
+        _ev(1, 1, 100.0, "10", "toilet_visit", related_event="visit"),
+        _ev(2, 1, 110.0, "18", "cleaning", related_event="ep", parent_event="visit", media=[waste]),
+        _ev(3, 1, 120.0, "17", "cleaning", related_event="ep", parent_event="visit"),
+    ]
+    for event in events:
+        event["device_type"] = "t4"
+    subs = ingest.group_sessions(events)[0]["sub_events"]
+    assert next(s for s in subs if s["media"])["event_type"] == "18"
 
 
 def test_sub_events_are_flagged_primary_vs_detail():
