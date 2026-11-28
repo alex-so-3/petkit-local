@@ -180,6 +180,25 @@ def test_mqtt_rule_captures_the_real_aliyun_credentials():
     }
 
 
+@pytest.mark.parametrize("model", ["t4", "d4s"])
+def test_observed_flat_esp32_credentials_keep_local_identity(model):
+    """Redaction records show both models use this flat response shape."""
+    device = Device(device_type=model, petkit_id=10, serial_number="example")
+    device.mqtt_product_key = "originalProductKey"
+    device.mqtt_device_name = "localDeviceName"
+    device.mqtt_device_secret = "localSecret"
+    upstream = {"result": {"mqttHost": "cloud-broker.example",
+                           "productKey": "originalProductKey", "deviceName": "cloudDeviceName",
+                           "deviceSecret": "cloudSecret", "iotInstanceId": "cloudInstance"}}
+    body, result = _run(upstream, endpoint=f"/6/{model}/dev_iot_device_info",
+                        policy=_policy(device=device))
+    assert body["result"] == {"mqttHost": MQTT_HOST, "productKey": "originalProductKey",
+                              "deviceName": "localDeviceName", "deviceSecret": "localSecret",
+                              "iotInstanceId": "originalProductKey"}
+    assert result.captured["mqtt"]["device_secret"] == "cloudSecret"
+    assert result.captured["mqtt"]["product_key"] == "originalProductKey"
+
+
 # --- OTA --------------------------------------------------------------------
 
 @pytest.mark.parametrize("endpoint", ["/6/t5/dev_ota_check", "/6/t5/dev_ota_heartbeat"])
