@@ -11,6 +11,7 @@ for anything scripting the API, and share their bodies with the detail.
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -34,6 +35,26 @@ from petkit_local.web.api._common import (
 )
 
 log = logging.getLogger(__name__)
+
+
+async def api_product_key(request: web.Request) -> web.Response:
+    """Set the local broker identity to the product key observed for a device."""
+    device = _device_or_404(request)
+    body = await _json_body(request)
+    key = body.get("product_key")
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", key):
+        return web.json_response({"error": "Product key must contain 1–64 letters or digits"}, status=400)
+    if key == device.mqtt_product_key:
+        return web.json_response({"ok": True, "product_key": key})
+    if device.mqtt_connected:
+        return web.json_response({"error": "Disconnect the device from MQTT before changing its product key"}, status=409)
+    registry = request.app["registry"]
+    other = registry.by_mqtt_name(key, device.mqtt_device_name)
+    if other is not None and other is not device:
+        return web.json_response({"error": "This MQTT identity is already used by another device"}, status=409)
+    device.mqtt_product_key = key
+    registry.save()
+    return web.json_response({"ok": True, "product_key": key})
 
 if TYPE_CHECKING:
     from petkit_local.devices.ble import BLERegistry

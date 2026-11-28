@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.4 — 2026-11-28
+
+- Fix Home Assistant MQTT event entities and prevent transport credentials from
+  being included in event attributes. HTTP event types remain unsupported by HA.
+- Allow a device's MQTT product key to be set in the panel when its firmware
+  requires the key observed from PetKit.
+
 ## 2.2.3 — 2026-11-28
 
 - Add T4 litter level calibration support, including a Home Assistant button to

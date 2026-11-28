@@ -179,6 +179,12 @@ Bluetooth at all.
 - **Controls show "unknown":** they render from device settings; they populate
   from defaults immediately and update on the first change.
 - **Device shows unavailable:** it hasn't reported within `offline_timeout`.
+- **T4 repeatedly signs up without connecting:** some T4 devices require their
+  original PetKit MQTT product key. In the device's panel, set **MQTT product
+  key** to the `productKey` observed in the PetKit API response. Disconnect
+  the device from MQTT first, save the key, and restart the device. The local
+  device name and secret stay unchanged. Captures can contain credentials, so
+  do not share the raw response. The key's exact role is not yet established.
 - **Device connects but then does nothing:** power-cycle it before investigating
   anything else. The firmware can abort its own start-up sequence part-way and
   carry on looking healthy — the process stays alive and the MQTT session

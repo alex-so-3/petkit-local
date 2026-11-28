@@ -1691,6 +1691,35 @@ async def test_a_hash_versioned_module_is_cacheable_forever():
         await c.close()
 
 
+async def test_product_key_override_persists_and_updates_credentials(tmp_path):
+    from petkit_local.devices.payloads import to_iot_device_info_flat
+
+    path = tmp_path / "devices.json"
+    reg = DeviceRegistry(path)
+    device = reg.get_or_create(petkit_id=1, device_type="t4", serial_number="SN")
+    secret = device.mqtt_device_secret
+    name = device.mqtt_device_name
+    app, _, _ = _panel(reg=reg)
+    c = await _mk_client(app)
+    try:
+        for bad in (None, "", "bad/key", "a" * 65, 42):
+            response = await c.post("/api/devices/1/product-key", json={"product_key": bad})
+            assert response.status == 400
+        device.mqtt_connected = True
+        response = await c.post("/api/devices/1/product-key", json={"product_key": "a54dw3GX0NZ"})
+        assert response.status == 409
+        device.mqtt_connected = False
+        response = await c.post("/api/devices/1/product-key", json={"product_key": "a54dw3GX0NZ"})
+        assert response.status == 200
+        restored = DeviceRegistry(path).get(1)
+        assert restored.mqtt_product_key == "a54dw3GX0NZ"
+        assert restored.mqtt_device_secret == secret and restored.mqtt_device_name == name
+        assert reg.by_mqtt_name("a54dw3GX0NZ", name) is device
+        assert to_iot_device_info_flat(restored, "local")["result"]["productKey"] == "a54dw3GX0NZ"
+    finally:
+        await c.close()
+
+
 async def test_timezone_override_is_pushed_as_a_STRING():
     """The type is the whole fix, not a formatting preference.
 
