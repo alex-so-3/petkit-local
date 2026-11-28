@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.5 — 2026-11-28
+
+- Prevent proxy replies from exposing standby MQTT hosts and broker IP addresses,
+  and keep Aliyun credentials separate from PetKit broker credentials.
+
 ## 2.2.4 — 2026-11-28
 
 - Fix Home Assistant MQTT event entities and prevent transport credentials from
