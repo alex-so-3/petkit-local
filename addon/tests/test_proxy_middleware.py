@@ -645,6 +645,39 @@ async def test_routine_polling_does_not_fill_the_attempts_table(event_store: Eve
         await up.close()
 
 
+async def test_proxy_dual_broker_reply_is_sanitized_and_captures_aliyun():
+    class Creds:
+        def put(self, petkit_id, creds):
+            self.value = creds
+
+    async def cloud(request):
+        return web.json_response({"result": {
+            "ali": {"iotPlatform": "ALI", "productKey": "aliKey", "deviceName": "aliName",
+                    "deviceSecret": "aliSecret", "mqttHost": "ali.example"},
+            "petkit": {"iotPlatform": "PETKIT", "productKey": "petKey", "deviceName": "petName",
+                       "deviceSecret": "petSecret", "mqttHost": "pet.example",
+                       "standbyMqttHost": "backup.example", "mqttIp": "203.0.113.1"},
+        }})
+
+    up, base = await _cloud(cloud)
+    client, _ = await _device_app(_config(proxy_upstream=base))
+    creds = Creds()
+    client.app["proxy_upstream_creds"] = creds
+    try:
+        await _register(client)
+        client.app["config"]["proxy_mode"] = True
+        response = await client.post("/6/t5/dev_only_iot_device_info_v2", headers=HDR)
+        text = await response.text()
+        assert "backup.example" not in text and "203.0.113.1" not in text
+        assert "petSecret" not in text and "aliSecret" not in text
+        assert creds.value["product_key"] == "aliKey"
+        assert creds.value["mqtt_host"] == "ali.example"
+    finally:
+        await close_proxy_session(client.app)
+        await client.close()
+        await up.close()
+
+
 async def test_esp32_adopts_observed_product_key_without_cloud_secrets(tmp_path):
     async def cloud(request):
         return web.json_response({"result": {"productKey": "a54dw3GX0NZ",

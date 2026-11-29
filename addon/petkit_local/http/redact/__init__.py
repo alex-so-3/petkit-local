@@ -93,6 +93,7 @@ class RedactionResult:
     body: bytes
     records: list[Redaction] = field(default_factory=list)
     captured: dict[str, Any] = field(default_factory=dict)
+    _mqtt_candidates: list[tuple[str, dict[str, Any]]] = field(default_factory=list, repr=False)
 
     @property
     def blocked(self) -> list[Redaction]:
@@ -155,6 +156,7 @@ from petkit_local.http.redact.rules import (
     _looks_like_firmware,
     _match_locale,
     _match_mqtt,
+    _select_mqtt_capture,
     _match_oss_sts,
     _match_ota_shape,
     _match_rce,
@@ -282,6 +284,7 @@ def redact_body(body: bytes, *, endpoint: str, policy: RedactionPolicy) -> Redac
         return result
 
     cleaned = _walk(data, "", policy, result, in_list=False)
+    _select_mqtt_capture(result)
     if cleaned is _DROP:
         # The whole body was one hostile object. Answer the way an unhandled
         # endpoint is answered rather than sending nothing: firmware treats a
@@ -309,6 +312,7 @@ def redact_mqtt(payload: bytes, *, topic: str, policy: RedactionPolicy) -> Redac
 
     result = RedactionResult(payload)
     cleaned = _walk(data, "", policy, result, in_list=False)
+    _select_mqtt_capture(result)
     if cleaned is _DROP:
         cleaned = {}
     # COMPACT, no whitespace: this frame is republished to the device, whose

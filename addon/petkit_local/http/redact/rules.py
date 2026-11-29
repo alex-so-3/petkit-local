@@ -8,6 +8,7 @@ endpoint sets live here too, beside the rules that name them. The walker
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from petkit_local.devices import payloads
@@ -240,7 +241,11 @@ def _match_mqtt(node: dict, path: str, policy: RedactionPolicy,
         return node
     has_host = "mqttHost" in node
     has_creds = all(k in node for k in _MQTT_CRED_KEYS)
-    if not has_host and not has_creds:
+    has_credential = "productKey" in node or "deviceSecret" in node
+    address_keys = [key for key in node if isinstance(key, str)
+                    and re.search(r"(?:host|ip|address|endpoint|server)s?$", key, re.I)
+                    and ("mqtt" in key.lower() or has_creds or "iotPlatform" in node)]
+    if not address_keys and not has_credential:
         return node
 
     # MERGED, never overwritten. The host and the credential trio can arrive in
@@ -256,11 +261,8 @@ def _match_mqtt(node: dict, path: str, policy: RedactionPolicy,
         "region_id": node.get("regionId", ""),
         "iot_instance_id": node.get("iotInstanceId", ""),
     }
-    if any(found.values()):
-        captured = out.captured.setdefault("mqtt", {})
-        for key, value in found.items():
-            if value or key not in captured:
-                captured[key] = value
+    if has_host or has_creds:
+        out._mqtt_candidates.append((path, {**found, "platform": node.get("iotPlatform", "")}))
 
     ours = {
         "mqttHost": device.resolve_mqtt_host(policy.mqtt_host),
@@ -269,6 +271,10 @@ def _match_mqtt(node: dict, path: str, policy: RedactionPolicy,
         "deviceSecret": device.mqtt_device_secret,
         "iotInstanceId": device.mqtt_product_key,
     }
+    # IP fields may reject hostnames and must never point at the upstream. An
+    # empty fallback disables them while host fields point to our broker.
+    for key in address_keys:
+        ours[key] = "" if re.search(r"ip(?:address)?s?$", key, re.I) else device.resolve_mqtt_host(policy.mqtt_host)
     patched = dict(node)
     original = {}
     for key, value in ours.items():
@@ -283,6 +289,37 @@ def _match_mqtt(node: dict, path: str, policy: RedactionPolicy,
         note="upstream tried to repoint the device's broker",
     ))
     return patched
+
+
+def _select_mqtt_capture(out: RedactionResult) -> None:
+    """Select one Aliyun identity without combining unrelated providers."""
+    candidates = out._mqtt_candidates
+    if not candidates:
+        return
+    identities = [(path, item) for path, item in candidates if item.get("product_key")]
+    ali = [(path, item) for path, item in identities
+           if str(item.get("platform", "")).upper() == "ALI"
+           or path.rsplit(".", 1)[-1].lower() == "ali"]
+    if len(ali) == 1:
+        chosen = ali[0][1]
+    elif (not ali and len(identities) == 1
+          and str(identities[0][1].get("platform", "")).upper() in {"", "ALI"}
+          and identities[0][0].rsplit(".", 1)[-1].lower() != "petkit"):
+        chosen = identities[0][1]
+    else:
+        return
+    # An unlabelled host is safe to combine only when there is exactly one
+    # identity and one possible host; otherwise leave the capture incomplete.
+    found = {key: value for key, value in chosen.items() if key != "platform"}
+    foreign = any(str(item.get("platform", "")).upper() not in {"", "ALI"}
+                  or path.rsplit(".", 1)[-1].lower() == "petkit"
+                  for path, item in candidates)
+    if not found.get("mqtt_host") and len(identities) == 1 and not foreign:
+        hosts = {item["mqtt_host"] for _, item in candidates
+                 if item.get("mqtt_host") and isinstance(item["mqtt_host"], str)}
+        if len(hosts) == 1:
+            found["mqtt_host"] = hosts.pop()
+    out.captured["mqtt"] = found
 
 
 def _match_oss_sts(node: dict, path: str, policy: RedactionPolicy,

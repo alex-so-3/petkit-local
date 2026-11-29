@@ -180,6 +180,25 @@ def test_mqtt_rule_captures_the_real_aliyun_credentials():
     }
 
 
+@pytest.mark.parametrize("model", ["t4", "d4s"])
+def test_observed_flat_esp32_credentials_keep_local_identity(model):
+    """Redaction records show both models use this flat response shape."""
+    device = Device(device_type=model, petkit_id=10, serial_number="example")
+    device.mqtt_product_key = "originalProductKey"
+    device.mqtt_device_name = "localDeviceName"
+    device.mqtt_device_secret = "localSecret"
+    upstream = {"result": {"mqttHost": "cloud-broker.example",
+                           "productKey": "originalProductKey", "deviceName": "cloudDeviceName",
+                           "deviceSecret": "cloudSecret", "iotInstanceId": "cloudInstance"}}
+    body, result = _run(upstream, endpoint=f"/6/{model}/dev_iot_device_info",
+                        policy=_policy(device=device))
+    assert body["result"] == {"mqttHost": MQTT_HOST, "productKey": "originalProductKey",
+                              "deviceName": "localDeviceName", "deviceSecret": "localSecret",
+                              "iotInstanceId": "originalProductKey"}
+    assert result.captured["mqtt"]["device_secret"] == "cloudSecret"
+    assert result.captured["mqtt"]["product_key"] == "originalProductKey"
+
+
 # --- OTA --------------------------------------------------------------------
 
 @pytest.mark.parametrize("endpoint", ["/6/t5/dev_ota_check", "/6/t5/dev_ota_heartbeat"])
@@ -496,6 +515,56 @@ def test_credentials_merge_in_the_other_order_too():
     captured = result.captured["mqtt"]
     assert captured["mqtt_host"] == "realpk.iot-as-mqtt.example"
     assert captured["device_secret"] == "realsecret"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_multiple_brokers_redact_addresses_and_capture_only_aliyun(reverse):
+    petkit = {"iotPlatform": "PETKIT", "productKey": "petkey", "deviceName": "petname",
+              "deviceSecret": "petsecret", "mqttHost": "pet.example:33882",
+              "standbyMqttHost": "backup.example:33882", "mqttIp": "203.0.113.1:33882",
+              "standbyMqttIp": "203.0.113.2:33882", "mqttEndpoint": "other.example:123"}
+    ali = {"iotPlatform": "ALI", "productKey": "alikey", "deviceName": "aliname",
+           "deviceSecret": "alisecret", "mqttHost": "ali.example:8883"}
+    blocks = [("petkit", petkit), ("ali", ali)]
+    if reverse:
+        blocks.reverse()
+    body, result = _run({"result": dict(blocks)}, endpoint="/6/w7h/dev_only_iot_device_info_v2")
+    local = body["result"]["petkit"]
+    assert local["standbyMqttHost"] == MQTT_HOST
+    assert local["mqttIp"] == local["standbyMqttIp"] == ""
+    assert local["mqttEndpoint"] == MQTT_HOST
+    assert result.captured["mqtt"]["product_key"] == "alikey"
+    assert result.captured["mqtt"]["device_secret"] == "alisecret"
+    assert result.captured["mqtt"]["mqtt_host"] == "ali.example:8883"
+    assert "petsecret" not in json.dumps(body)
+    assert "backup.example" not in json.dumps(body)
+
+
+def test_incomplete_ali_identity_never_borrows_petkit_host():
+    _, result = _run({"result": {
+        "ali": {"productKey": "alikey", "deviceName": "aliname", "deviceSecret": "alisecret"},
+        "petkit": {"iotPlatform": "PETKIT", "mqttHost": "pet.example"},
+    }})
+    assert result.captured["mqtt"]["mqtt_host"] == ""
+
+
+def test_mqtt_address_fields_are_redacted_even_when_standalone():
+    body, _ = _run({"result": {"standbyMqttHost": "remote.example", "mqttIp": "203.0.113.3"}})
+    assert body["result"] == {"standbyMqttHost": MQTT_HOST, "mqttIp": ""}
+
+
+def test_mqtt_payload_redacts_nested_broker_addresses():
+    raw = json.dumps({"params": {"content": json.dumps({"mqttIp": "203.0.113.5",
+                          "standbyMqttHost": "backup.example"})}}).encode()
+    result = redact_mqtt(raw, topic="/sys/pk/dn/thing/service/set", policy=_policy())
+    inner = json.loads(json.loads(result.body)["params"]["content"])
+    assert inner == {"mqttIp": "", "standbyMqttHost": MQTT_HOST}
+
+
+def test_partial_credentials_are_redacted_without_being_captured():
+    body, result = _run({"result": {"deviceSecret": "cloudsecret", "productKey": "cloudkey"}})
+    assert "cloudsecret" not in json.dumps(body) and "cloudkey" not in json.dumps(body)
+    assert "mqtt" not in result.captured
 
 
 def test_a_dropped_result_keeps_the_key_the_firmware_expects():
