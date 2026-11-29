@@ -134,6 +134,14 @@ async def test_d4s_quoted_event_snapshot_and_retry_are_decoded_once():
         client = TestClient(TestServer(app))
         await client.start_server()
         try:
+            start = {"event_type": "3", "event_id": "feed-1",
+                     "content": '"{"id":r_123-1,"day":20261129,"manual":0,"online_state":1}"',
+                     "state": '"{"err":{"moto":0},"runtime":280,"feeding":1,"eating":0}"'}
+            response = await client.post("/6/d4s/dev_event_report", headers=HDR, data=start)
+            assert response.status == 200
+            assert device.state["feeding"] == 1
+            assert device.state["eating"] == 0
+            assert device.state["totalTime"] == 280
             form = {"event_type": "4", "event_id": "feed-1",
                     "content": '"{"id":r_123-1,"day":20261129,"real_amount1":5,"real_amount2":2}"',
                     "state": '"{"feeding":0,"eating":1}"'}
@@ -144,8 +152,8 @@ async def test_d4s_quoted_event_snapshot_and_retry_are_decoded_once():
             assert device.state["feedState"]["times"] == 1
             assert device.state["feedState"]["realAmountTotal"] == 7
             rows = await app["event_store"].all_events()
-            assert len(rows) == 1
-            assert json.loads(rows[0]["content_json"])["id"] == "r_123-1"
+            assert len(rows) == 2
+            assert all(json.loads(row["content_json"])["id"] == "r_123-1" for row in rows)
         finally:
             await client.close()
             await app["event_store"].close()
