@@ -10,6 +10,7 @@ entered here.
 Everything downstream of that already existed and was completely untested,
 which is how it stayed unreachable for so long.
 """
+import asyncio
 import json
 import tempfile
 from pathlib import Path
@@ -803,6 +804,77 @@ def test_a_command_we_have_no_frame_for_is_not_invented():
     assert ble_command_frame(221, 0, b"\x01") is not None
 
 
+# --- the write must not overtake the link ------------------------------------
+#
+# The parent forwards a `thing/service/ble` frame into whatever its radio is
+# holding at that instant. Published in the same breath as the `connect`, it
+# arrives before the accessory is linked and is forwarded into nothing: the
+# parent acks the MQTT, the accessory never sees the frame, and every mode
+# write to a W5 and a CTW3 behind a D4SH was lost exactly this way while reads
+# (which send no frame at all) worked. The parent's `ble_relay_over(result=0)`
+# is the only proof the link is up, so the frame waits for it.
+
+def _write_bridge():
+    reg = DeviceRegistry()
+    parent = reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
+    ble = BLERegistry()
+    ble.register(ble_type="w5", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
+    bridge = MQTTBridge(reg, _FakePublisher(), ble)
+    sent = []
+
+    class _Client:
+        async def publish(self, topic, payload):
+            sent.append(json.loads(payload)["method"])
+
+    bridge._client = _Client()
+    return bridge, reg.get(10), ble.get(700), sent
+
+
+def _relay_over(bridge, parent, result=0):
+    import json as _json
+    return bridge._handle_event(parent, "ble_relay_over", {"params": {"content": _json.dumps({
+        "device": {"mac": "aa:bb:cc:dd:ee:ff"}, "result": result})}})
+
+
+async def test_a_write_waits_for_relay_over_before_sending_its_frame():
+    bridge, parent, dev, sent = _write_bridge()
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    assert sent == ["thing.service.connect"], "the frame overtook the link"
+    await _relay_over(bridge, parent)
+    assert await task is True
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_write_on_a_link_already_up_does_not_wait():
+    """A read just opened the session; the write rides it instead of stalling."""
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    assert await bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0]))
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_failed_link_still_sends_instead_of_hanging(monkeypatch):
+    """result != 0 releases the waiter; the write degrades to send-anyway."""
+    bridge, parent, dev, sent = _write_bridge()
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    await _relay_over(bridge, parent, result=6)
+    assert await task is True
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_an_unconfirmed_link_times_out_and_sends_anyway(monkeypatch):
+    """A parent that never answers with relay events must not stall writes."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_LINK_WAIT_SECONDS", 0.1)
+    bridge, parent, dev, sent = _write_bridge()
+    assert await bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0]))
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
 def test_setting_the_mode_restates_power_and_suspend():
     """cmd 220 carries all three. Sending it with only the field that changed
     would switch the fountain off as a side effect of changing its mode."""
@@ -984,23 +1056,55 @@ def test_a_w5_settings_write_is_refused_until_a_settings_frame_arrives():
         ble_command_for(_paired_w5(smartWorkingTime=5, smartSleepTime=10), "w5_light", 1)
 
 
-def test_a_w5_power_write_names_the_mode_because_one_byte_carries_both():
-    """cmd 220 byte 0 is 0 off, 1 normal, 2 smart — there is no separate power
-    field, so switching on means naming a mode."""
+def test_a_w5_write_puts_power_first_and_mode_second():
+    """cmd 220 is `[power, mode]` — slespersen's `set_device_mode(state,
+    mode)`. The old `[mode, 0]` builder wrote the mode into the power byte
+    and left the mode byte 0, which is why every write no-oped on a live W5
+    (power 2 invalid, mode 0 undefined)."""
     from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
-    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([2, 0]))
-    assert ble_command_for(smart, "w5_power", 0) == (CMD_SET_MODE, bytes([0, 0]))
-    assert ble_command_for(smart, "w5_mode", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
+    assert ble_command_for(smart, "w5_power", 0) == (CMD_SET_MODE, bytes([0, 2]))
+    # A mode write pins power on: choosing a mode means wanting to run in it,
+    # and the cached powerStatus can be 0 mid smart-sleep.
+    assert ble_command_for(smart, "w5_mode", 1) == (CMD_SET_MODE, bytes([1, 1]))
+    assert ble_command_for(smart, "w5_mode", 2) == (CMD_SET_MODE, bytes([1, 2]))
     # Never reported: normal, rather than a fountain that will not switch on.
-    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 1]))
 
 
 def test_the_w5_filter_reset_is_the_same_command_on_both_families():
     from petkit_local.devices.ble import CMD_RESET_FILTER, ble_command_for
 
     assert ble_command_for(_paired_w5(), "w5_reset_filter", 0)[0] == CMD_RESET_FILTER
+
+
+# --- raw mode probe (debug) --------------------------------------------------
+#
+# A live W5 runs its smart cycle reporting mode byte 0, which the documented
+# enum (1 normal / 2 smart) has no value for. The raw byte therefore has to be
+# visible and any byte writable, to map a firmware's real enum without
+# reflashing. These pin that pair down.
+
+#: cmd 210 off a live W5 mid smart cycle: powered, pump running, mode byte 0.
+W5_SMART_REPORTING_ZERO = "AQAAAAABANk2AwABAADZNA%3D%3D"
+
+
+def _w5_decode(encoded, cmd=210):
+    from petkit_local.devices.ble import parse_w5_ble_response
+    return parse_w5_ble_response(
+        {"device": {"type": 14, "mac": "aabbccddeeff"},
+         "payload": [{"cmd": cmd, "data": encoded}]})
+
+
+def test_a_powered_on_zero_mode_reads_as_smart_not_as_nothing():
+    """A live W5 mid smart cycle is powered and reports mode byte 0. The
+    select needs a mode, so a powered-on 0 decodes to smart instead of being
+    dropped."""
+    st = _w5_decode(W5_SMART_REPORTING_ZERO)["states"]
+    assert st["powerStatus"] == 1
+    assert st["mode"] == 2
 
 
 async def test_a_command_reaches_the_parent_as_a_ble_service_call():
@@ -1128,16 +1232,15 @@ def test_a_powered_off_w5_does_not_forget_which_mode_it_was_in():
 
 
 def test_switching_a_w5_back_on_returns_it_to_smart():
-    """The whole point of latching. `w5_power` has no mode of its own — one
-    byte carries both — so turning the fountain on has to name the mode it was
-    last in, or a smart-mode fountain quietly becomes a normal-mode one every
-    time somebody uses the switch."""
+    """The whole point of latching. Turning the fountain on has to name the
+    mode it was last in — `[power, mode]` — or a smart-mode fountain quietly
+    becomes a normal-mode one every time somebody uses the switch."""
     from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
-    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([2, 0]))
+    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
     # Never reported one: normal, rather than a fountain that will not start.
-    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 1]))
 
 
 # --- telling the parent its list changed -------------------------------------
