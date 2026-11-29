@@ -143,14 +143,15 @@ async def test_d4s_quoted_event_snapshot_and_retry_are_decoded_once():
             assert device.state["eating"] == 0
             assert device.state["totalTime"] == 280
             form = {"event_type": "4", "event_id": "feed-1",
-                    "content": '"{"id":r_123-1,"day":20261129,"real_amount1":5,"real_amount2":2}"',
-                    "state": '"{"feeding":0,"eating":1}"'}
+                    "content": '"{"id":r_123-1,"day":20261129,"real_amount1":1,"real_amount2":0,"result":0,"err_code":0}"',
+                    "state": '"{"feeding":0,"eating":0,"food1":1,"food2":1}"'}
             for _ in range(2):
                 response = await client.post("/6/d4s/dev_event_report", headers=HDR, data=form)
                 assert response.status == 200
-            assert device.state["eating"] == 1
+            assert device.state["feeding"] == 0
+            assert device.state["eating"] == 0
             assert device.state["feedState"]["times"] == 1
-            assert device.state["feedState"]["realAmountTotal"] == 7
+            assert device.state["feedState"]["realAmountTotal"] == 1
             rows = await app["event_store"].all_events()
             assert len(rows) == 2
             assert all(json.loads(row["content_json"])["id"] == "r_123-1" for row in rows)
