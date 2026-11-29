@@ -1110,9 +1110,58 @@ def test_a_w5_settings_write_restates_the_schedules_it_did_not_change():
     dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
     cmd, payload = ble_command_for(dev, "w5_brightness", 3)
     assert cmd == CMD_SET_CONFIG
-    assert len(payload) == 14
+    assert len(payload) == 13                    # the official app's block
     assert payload[3] == 3                       # the one field asked for
-    assert payload == W5_CONFIG[:3] + bytes([3]) + W5_CONFIG[4:]
+    assert payload == W5_CONFIG[:3] + bytes([3]) + W5_CONFIG[4:13]
+
+
+def test_a_w5_settings_write_is_13_bytes_because_the_app_sends_13():
+    """A live W5 ACKed every cmd-221 with `01` and re-read unchanged: the
+    14-byte block (trailing `isLock`) is one byte longer than anything the
+    official app or slespersen ever sends, and the fountain ACKs frames it
+    then ignores. Both field-proven builders stop after `noDisturbingEndTime`
+    — so a non-lock write must be byte-identical to the app's frame."""
+    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    for key, value in (("w5_light", 0), ("w5_dnd", 0),
+                       ("w5_smart_work", 30), ("w5_smart_sleep", 15)):
+        _, payload = ble_command_for(dev, key, value)
+        assert len(payload) == 13, key
+
+
+def test_a_w5_child_lock_write_is_the_only_one_that_appends_the_lock_byte():
+    """No field-proven builder ever sends the lock byte, so it rides only on
+    the write that asks for it — every other frame stays the app's 13 bytes."""
+    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    _, payload = ble_command_for(dev, "w5_child_lock", 0)
+    assert len(payload) == 14
+    assert payload[13] == 0
+
+
+def test_a_w5_brightness_write_needs_the_light_ring_on():
+    """The official app refuses brightness while the ring is off — the
+    fountain ignores the byte, so the write would be another silent ACK."""
+    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+
+    dark = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    dark.state["states"]["lampRingSwitch"] = 0
+    with pytest.raises(Refused):
+        ble_command_for(dark, "w5_brightness", 2)
+
+
+def test_a_w5_smart_cycle_time_out_of_range_is_refused_not_acknowledged():
+    """slespersen's field notes: both smart times run 1-60 minutes. The write
+    that started this bug was a smartSleepTime of 0 — ACKed, ignored."""
+    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    with pytest.raises(Refused):
+        ble_command_for(dev, "w5_smart_sleep", 0)
+    with pytest.raises(Refused):
+        ble_command_for(dev, "w5_smart_work", 61)
 
 
 def test_a_w5_settings_write_is_refused_until_a_settings_frame_arrives():
