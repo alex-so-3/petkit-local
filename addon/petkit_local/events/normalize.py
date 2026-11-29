@@ -165,14 +165,25 @@ def _as_dict(value: object) -> dict:
     if isinstance(value, dict):
         return value
     if isinstance(value, str):
+        # Some ESP32 reports wrap object text in literal quotes without
+        # escaping the quotes inside the object. Accept exactly one wrapper;
+        # the inner object still has to pass the normal JSON validation.
+        value = value.strip()
         try:
             parsed = json.loads(value)
         except (json.JSONDecodeError, TypeError):
+            if value.startswith('"{') and value.endswith('}"'):
+                value = value[1:-1]
             # Only attempt the repair once the strict parse has failed, and
             # only trust it if the result parses cleanly — a bad guess must
             # degrade to "no content", never to made-up content.
             try:
                 parsed = json.loads(_repair_bare_values(value))
+            except (json.JSONDecodeError, TypeError):
+                return {}
+        if isinstance(parsed, str) and parsed.lstrip().startswith("{"):
+            try:
+                parsed = json.loads(_repair_bare_values(parsed))
             except (json.JSONDecodeError, TypeError):
                 return {}
         return parsed if isinstance(parsed, dict) else {}
@@ -492,7 +503,7 @@ def _apply_t4_calibration_event(device: Device, event_type: str, content: dict,
 
 
 def apply_derived_state(device: Device, event_type: str, content: dict, *,
-                        event_time: Any = None) -> None:
+                        event_time: Any = None, event_id: str | None = None) -> None:
     """Fold into `device.state` the values that only an EVENT ever carries.
 
     Four entities -- Last Clean, Last Visit, Last Feed and Pet Weight -- have no
@@ -524,10 +535,10 @@ def apply_derived_state(device: Device, event_type: str, content: dict, *,
 
     elif code.kind == codes.KIND_FEEDING and code.role == codes.ROLE_DONE:
         device.state["lastFeed"] = _now_iso()
-        _accumulate_feed_totals(device, content)
+        _accumulate_feed_totals(device, content, event_id=event_id)
 
 
-def _accumulate_feed_totals(device: Device, content: dict) -> None:
+def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | None = None) -> None:
     """Keep today's "Times Dispensed" and "Total Dispensed" running.
 
     Both sensors read `state.feedState.*`, and no feeder state report carries
@@ -556,15 +567,24 @@ def _accumulate_feed_totals(device: Device, content: dict) -> None:
                     "realAmount", "realAmount1", "realAmount2")
         if key in content
     )
-    if grams <= 0:
-        return
     day = content.get("day")
     totals = device.state.get("feedState")
-    if not isinstance(totals, dict) or (day is not None and totals.get("day") != day):
+    if isinstance(totals, dict) and day is not None and totals.get("day") is not None:
+        old_day = str(totals["day"])
+        if (re.fullmatch(r"[0-9]{8}", str(day)) and re.fullmatch(r"[0-9]{8}", old_day)
+                and str(day) < old_day):
+            return
+    if not isinstance(totals, dict) or (day is not None and str(totals.get("day")) != str(day)):
         totals = {"day": day, "times": 0, "realAmountTotal": 0}
-    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + 1
+        device.feed_event_amounts.clear()
+    previous = device.feed_event_amounts.get(event_id, 0) if event_id else 0
+    if grams <= 0 and previous <= 0:
+        return
+    if event_id:
+        device.feed_event_amounts[event_id] = max(grams, 0)
+    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + int(grams > 0) - int(previous > 0)
     totals["realAmountTotal"] = round(
-        (to_float(totals.get("realAmountTotal"), 0) or 0) + grams, 1)
+        (to_float(totals.get("realAmountTotal"), 0) or 0) + max(grams, 0) - previous, 1)
     device.state["feedState"] = totals
 
 

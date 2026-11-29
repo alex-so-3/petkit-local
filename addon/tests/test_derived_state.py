@@ -125,6 +125,46 @@ async def test_an_http_event_report_populates_the_derived_sensors():
             await app["event_store"].close()
 
 
+async def test_d4s_quoted_event_snapshot_and_retry_are_decoded_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = DeviceRegistry()
+        device = reg.get_or_create(petkit_id=100, device_type="d4s", serial_number="SN100")
+        app = create_app(reg, dict(CONFIG))
+        app["event_store"] = EventStore(Path(tmp) / "petkit.db")
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        try:
+            form = {"event_type": "4", "event_id": "feed-1",
+                    "content": '"{"id":r_123-1,"day":20261129,"real_amount1":5,"real_amount2":2}"',
+                    "state": '"{"feeding":0,"eating":1}"'}
+            for _ in range(2):
+                response = await client.post("/6/d4s/dev_event_report", headers=HDR, data=form)
+                assert response.status == 200
+            assert device.state["eating"] == 1
+            assert device.state["feedState"]["times"] == 1
+            assert device.state["feedState"]["realAmountTotal"] == 7
+            rows = await app["event_store"].all_events()
+            assert len(rows) == 1
+            assert json.loads(rows[0]["content_json"])["id"] == "r_123-1"
+        finally:
+            await client.close()
+            await app["event_store"].close()
+
+
+def test_feed_totals_update_corrections_and_ignore_old_days():
+    device = _device("d4s")
+    def report(day, amount, event_id):
+        apply_derived_state(device, "4", {"day": day, "real_amount1": amount}, event_id=event_id)
+    report(20261129, 5, "one")
+    report("20261129", 8, "one")
+    assert device.state["feedState"]["times"] == 1
+    assert device.state["feedState"]["realAmountTotal"] == 8
+    report(20261130, 3, "two")
+    report(20261129, 5, "one")
+    assert device.state["feedState"]["times"] == 1
+    assert device.state["feedState"]["realAmountTotal"] == 3
+
+
 def test_an_mqtt_event_applies_the_state_snapshot_it_carries():
     """The N60 reset that exposed this: the device announced a changed
     sprayResetTime only inside liquid_reset_over, and the property stream was

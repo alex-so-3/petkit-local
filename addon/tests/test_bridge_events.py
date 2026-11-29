@@ -34,6 +34,20 @@ class FakePublisher:
         self.pet_states.append(pet["id"])
 
 
+async def test_mqtt_retried_feed_completion_is_counted_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, dev, _, store, _, _, bridge = _setup(tmp)
+        dev.device_type = "d4s"
+        payload = {"params": {"eventId": "feed-1", "content": json.dumps({
+            "day": 20261129, "real_amount1": 4, "real_amount2": 2})}}
+        try:
+            await bridge._handle_event(dev, "feed_over", payload)
+            await bridge._handle_event(dev, "feed_over", payload)
+            assert dev.state["feedState"]["times"] == 1
+            assert dev.state["feedState"]["realAmountTotal"] == 6
+        finally:
+            await store.close()
+
 def _setup(tmp):
     reg = DeviceRegistry()
     dev = reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN")
