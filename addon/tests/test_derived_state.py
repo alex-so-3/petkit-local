@@ -125,6 +125,74 @@ async def test_an_http_event_report_populates_the_derived_sensors():
             await app["event_store"].close()
 
 
+async def test_d4s_quoted_event_snapshot_and_retry_are_decoded_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = DeviceRegistry()
+        device = reg.get_or_create(petkit_id=100, device_type="d4s", serial_number="SN100")
+        app = create_app(reg, dict(CONFIG))
+        app["event_store"] = EventStore(Path(tmp) / "petkit.db")
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        try:
+            start = {"event_type": "3", "event_id": "feed-1",
+                     "content": '"{"id":r_123-1,"day":20261129,"manual":0,"online_state":1}"',
+                     "state": '"{"err":{"moto":0},"runtime":280,"feeding":1,"eating":0}"'}
+            response = await client.post("/6/d4s/dev_event_report", headers=HDR, data=start)
+            assert response.status == 200
+            assert device.state["feeding"] == 1
+            assert device.state["eating"] == 0
+            assert device.state["totalTime"] == 280
+            form = {"event_type": "4", "event_id": "feed-1",
+                    "content": '"{"id":r_123-1,"day":20261129,"real_amount1":1,"real_amount2":0,"result":0,"err_code":0}"',
+                    "state": '"{"feeding":0,"eating":0,"food1":1,"food2":1}"'}
+            for _ in range(2):
+                response = await client.post("/6/d4s/dev_event_report", headers=HDR, data=form)
+                assert response.status == 200
+            assert device.state["feeding"] == 0
+            assert device.state["eating"] == 0
+            assert device.state["feedState"]["times"] == 1
+            assert device.state["feedState"]["realAmountTotal"] == 1
+            rows = await app["event_store"].all_events()
+            assert len(rows) == 2
+            assert all(json.loads(row["content_json"])["id"] == "r_123-1" for row in rows)
+        finally:
+            await client.close()
+            await app["event_store"].close()
+
+
+def test_feed_totals_update_corrections_and_ignore_old_days():
+    device = _device("d4s")
+    def report(day, amount, event_id):
+        apply_derived_state(device, "4", {"day": day, "real_amount1": amount}, event_id=event_id)
+    report(20261129, 5, "one")
+    report("20261129", 8, "one")
+    assert device.state["feedState"]["times"] == 1
+    assert device.state["feedState"]["realAmountTotal"] == 8
+    report(20261130, 3, "two")
+    report(20261129, 5, "one")
+    assert device.state["feedState"]["times"] == 1
+    assert device.state["feedState"]["realAmountTotal"] == 3
+
+
+def test_d4s_eating_end_does_not_count_as_a_feed():
+    device = _device("d4s")
+    apply_derived_state(device, "6", {"start_time": 123}, event_id="eating")
+    assert "lastFeed" not in device.state
+    assert "feedState" not in device.state
+
+
+async def test_d4s_eating_end_backfills_existing_other_events(event_store):
+    from petkit_local.events.migrations import backfill_event_rows
+
+    event_id = await event_store.upsert_event({"device_id": 1, "device_type": "d4s",
+        "event_type": "6", "event_kind": "other", "source": "http"})
+    other_id = await event_store.upsert_event({"device_id": 2, "device_type": "t4",
+        "event_type": "19", "event_kind": "other", "source": "http"})
+    await backfill_event_rows(event_store)
+    assert (await event_store.get_event(event_id))["event_kind"] == "feeding"
+    assert (await event_store.get_event(other_id))["event_kind"] == "other"
+
+
 def test_an_mqtt_event_applies_the_state_snapshot_it_carries():
     """The N60 reset that exposed this: the device announced a changed
     sprayResetTime only inside liquid_reset_over, and the property stream was

@@ -171,6 +171,8 @@ class Device:
     #: topic succeeds silently, so this is the only way to tell a command that
     #: was delivered from one that went nowhere.
     mqtt_subscriptions: list[str] = field(default_factory=list)
+    #: In-memory amounts by feed episode, so retries update rather than add.
+    feed_event_amounts: dict[str, float] = field(default_factory=dict, repr=False)
     created_at: float = field(default_factory=time.time)
     online: bool = False
     mqtt_connected: bool = False

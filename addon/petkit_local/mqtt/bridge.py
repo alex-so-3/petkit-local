@@ -43,7 +43,7 @@ from petkit_local.mqtt.topics import (
     parse_topic, event_reply_topic, is_server_published, service_topic, user_get_topic,
 )
 from petkit_local.utils.capture import capture_record
-from petkit_local.utils.dicts import dig
+from petkit_local.utils.dicts import dig, first_of
 from petkit_local.utils.logtext import excerpt, payload_text
 
 if TYPE_CHECKING:
@@ -438,7 +438,8 @@ class MQTTBridge:
         # consequence of an event, so they are derived here rather than in any
         # state parser. Shared with the HTTP path (`handlers/stubs.py`) so the
         # two transports cannot drift — which is exactly what had happened.
-        apply_derived_state(device, event_type, content)
+        apply_derived_state(device, event_type, content,
+                            event_id=str(first_of(params, "eventId", "event_id", "id", default="") or "") or None)
 
         if event_type == "property":
             if params:

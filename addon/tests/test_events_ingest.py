@@ -4,6 +4,15 @@ from dataclasses import dataclass
 from petkit_local.events import ingest
 
 
+def test_quoted_objects_decode_and_broken_objects_are_discarded():
+    from petkit_local.events.normalize import _as_dict
+
+    assert _as_dict('"{"id":r_123-1,"result":0}"') == {"id": "r_123-1", "result": 0}
+    assert _as_dict(json.dumps('{"value": 1}')) == {"value": 1}
+    assert _as_dict('"{"value":1') == {}
+    assert _as_dict('"{"value":???}"') == {}
+
+
 @dataclass
 class _Dev:
     petkit_id: int

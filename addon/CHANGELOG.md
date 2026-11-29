@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.6 — 2026-11-29
+
+- Decode quoted D4S event reports and their state snapshots, and avoid counting
+  repeated feed-completion reports more than once.
+- Identify D4S eating-start and eating-end events from observed state changes.
+
 ## 2.2.5 — 2026-11-28
 
 - Prevent proxy replies from exposing standby MQTT hosts and broker IP addresses,
