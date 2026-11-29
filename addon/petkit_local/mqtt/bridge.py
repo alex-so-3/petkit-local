@@ -484,6 +484,12 @@ class MQTTBridge:
         elif event_type == "ble_response":
             await self._ble_relay._handle_ble_response(device, params)
 
+        elif event_type in ("ble_relay_start", "ble_relay_over"):
+            # Plumbing for the timeline, but `relay_over(result=0)` is also the
+            # only proof the parent's radio has linked the accessory — the BLE
+            # relay's writes wait on exactly that.
+            self._ble_relay.note_relay_event(params)
+
         # Persist to the event store, skipping pure protocol/telemetry messages:
         # "property" is continuous state rather than a discrete event, and
         # data_get / ble_response / ble_relay_* are plumbing. Mirrors
