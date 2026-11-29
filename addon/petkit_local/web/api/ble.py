@@ -445,12 +445,19 @@ async def api_ble_command(request: web.Request) -> web.Response:
     if not await bridge.publish_ble_command(parent, dev, cmd, payload):
         return web.json_response({"error": "nothing was sent"}, status=502)
 
-    # Optimistic, exactly as the HA path is: the accessory acknowledges the
-    # write, but only its next status proves it, and that is a poll away. A
-    # button has no state and no `value_path` to file one under.
-    if entity.value_path:
-        dev.state.setdefault("states", {})[entity.value_path.split(".")[-1]] = value
-    ble.mark_dirty()
+    # No optimistic echo, deliberately. The fountain ACKs any well-framed
+    # cmd 220 with `01` regardless of effect, so the write value is a claim
+    # the device never made — and the next status read walks it straight
+    # back (a W5 mid smart cycle reports mode byte 0, which decodes as
+    # smart), which is exactly the select flicker this replaced. The state
+    # now carries only what the accessory has actually reported; the read
+    # asked for here is what closes the loop, instead of waiting out the
+    # interval timer with a value on screen that was never the device's.
+    try:
+        await bridge.request_ble_reading(parent, dev)
+    except Exception as exc:  # a missed confirmation read is not a failed write
+        log.warning("Could not ask %s's parent for a confirmation read: %s",
+                    dev.ble_type, exc)
     hub.record_command(ble_id, "ble", f"{entity.key}={value} (cmd {cmd})")
     return web.json_response({"ok": True, "delivered": "ble", "entity": entity.key,
                               "cmd": cmd, "via": parent.petkit_id})
