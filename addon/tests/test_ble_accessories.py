@@ -816,7 +816,7 @@ def test_a_command_we_have_no_frame_for_is_not_invented():
 
 def _write_bridge():
     reg = DeviceRegistry()
-    parent = reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
+    reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
     ble = BLERegistry()
     ble.register(ble_type="w5", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
     bridge = MQTTBridge(reg, _FakePublisher(), ble)
