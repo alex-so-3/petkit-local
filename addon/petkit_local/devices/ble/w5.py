@@ -171,8 +171,26 @@ def w5_mode_payload(power: int, mode: int) -> bytes:
     return bytes([power & 0xFF, mode & 0xFF])
 
 
-def w5_config_payload(state: dict[str, Any]) -> bytes | None:
-    """cmd 221 on a W5/W4/CTW2 — the 14-byte settings block.
+#: The 13 bytes every field-proven W5 builder writes for cmd 221. The official
+#: app's relay commands (petkitaio `w5_command_data_creator`, replayed against
+#: PetKit's own BLE-relay firmware) and slespersen's direct-BLE builder both
+#: stop after `noDisturbingEndTime` — neither ever sends a lock byte. The
+#: trailing `isLock` byte aavdberg's generic builder appends is the one
+#: difference, and it is the leading suspect for the live W5 that ACKed every
+#: settings write with `01` and then re-read unchanged on its own cmd 221: the
+#: fountain ACKs any well-framed frame, so a block one byte longer than the
+#: firmware parses is ACKed and ignored exactly like a bad mode payload was.
+#: mr-ransel documents "13-14" but never sent a write; aavdberg's 14-byte
+#: builder is field-proven on CTW3 only, whose W5 support is still a wish.
+
+
+def w5_config_payload(state: dict[str, Any], *, include_lock: bool = False) -> bytes | None:
+    """cmd 221 on a W5/W4/CTW2 — the 13-byte settings block.
+
+    `include_lock` appends the optional 14th `isLock` byte. Only a child-lock
+    write asks for it: no field-proven builder has ever sent it, so every other
+    write stays byte-identical to the official app's frame, and the lock write
+    at least has a chance instead of being silently out of range forever.
 
     Returns None until a cmd-211 has been decoded for this accessory. Both
     schedules live in this block as minutes from midnight, and writing it from
@@ -183,7 +201,7 @@ def w5_config_payload(state: dict[str, Any]) -> bytes | None:
         return None
     if any(k not in state for k in _W5_CONFIG_INT_FIELDS):
         return None
-    return bytes([
+    payload = bytes([
         int(state["smartWorkingTime"]) & 0xFF,
         int(state["smartSleepTime"]) & 0xFF,
         int(state["lampRingSwitch"]) & 0xFF,
@@ -193,8 +211,10 @@ def w5_config_payload(state: dict[str, Any]) -> bytes | None:
         int(state["noDisturbingSwitch"]) & 0xFF,
         *int(state["noDisturbingStartTime"]).to_bytes(2, "big"),
         *int(state["noDisturbingEndTime"]).to_bytes(2, "big"),
-        int(state.get("isLock", 0)) & 0xFF,
     ])
+    if include_lock:
+        payload += bytes([int(state.get("isLock", 0)) & 0xFF])
+    return payload
 
 
 #: Entity key -> the field of `states` it sets, per frame. A block restates
@@ -231,8 +251,21 @@ def _w5_command_for(ble_dev: BLEDevice, key: str, value: int) -> tuple[int, byte
         mode = states.get("mode") or 1
         return CMD_SET_MODE, w5_mode_payload(1 if value else 0, mode)
 
+    if key == "w5_brightness" and "lampRingSwitch" in states \
+            and states["lampRingSwitch"] != 1:
+        # The official app refuses this outright ("You can only change light
+        # brightness when the indicator light is On") — the fountain ignores a
+        # brightness byte while the ring is off, so writing one would be
+        # another ACK that means nothing.
+        raise Refused("the light ring is off — turn it on before setting brightness")
+    if key in ("w5_smart_work", "w5_smart_sleep") and not 1 <= value <= 60:
+        # slespersen's field notes give both smart-cycle times as "from 1 to 60
+        # minutes"; a 0 sleep time means "never rests", which is what normal
+        # mode is for, and the fountain has no reason to accept it.
+        raise Refused(f"{key} must be between 1 and 60 minutes")
+
     states[_W5_CONFIG_ENTITY_FIELDS[key]] = value
-    payload = w5_config_payload(states)
+    payload = w5_config_payload(states, include_lock=(key == "w5_child_lock"))
     if payload is None:
         raise Refused("no settings block reported yet - it is written whole, "
                       "and it carries both schedules")
