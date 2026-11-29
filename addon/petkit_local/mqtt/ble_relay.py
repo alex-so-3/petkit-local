@@ -51,6 +51,19 @@ BLE_SESSION_HOLD_SECONDS = 30
 #: 20 covers it with room and still ends well inside the 30 s session hold.
 BLE_LINK_WAIT_SECONDS = 20
 
+#: The accessory's own reply on the cmd we wrote is the ONLY proof the frame
+#: landed — the parent acks `thing/service/ble` whatever its radio is doing
+#: (every lost mode write on a W5/CTW3 behind a D4SH was acked by the parent,
+#: and the CTW3 filter reset that "does nothing" was the same loss: the frame
+#: is forwarded into nothing and nothing anywhere says so). A write with no
+#: reply inside this window is resent, up to `BLE_WRITE_RETRIES` times; the
+#: resend rides the session the previous attempt opened, which makes the old
+#: manual workaround ("send the command twice") automatic. Bounded on purpose:
+#: this shares the parent's radio with the poll loop, and an accessory that is
+#: really gone must not hold it hostage.
+BLE_WRITE_ACK_SECONDS = 6
+BLE_WRITE_RETRIES = 2
+
 
 class BLERelay:
     """Reads and writes BLE accessories through their parent's MQTT session.
@@ -79,6 +92,9 @@ class BLERelay:
         #: session close that follows it.
         self._link_up: dict[int, bool] = {}
         self._link_ready: dict[int, asyncio.Event] = {}
+        #: Writers waiting for the accessory's reply to a write frame,
+        #: keyed by `(ble petkit_id, cmd)`. Set in `_handle_ble_response`.
+        self._write_ack: dict[tuple[int, int], asyncio.Event] = {}
 
     def _link_event(self, ble_id: int) -> asyncio.Event:
         ev = self._link_ready.get(ble_id)
@@ -152,15 +168,63 @@ class BLERelay:
 
         Returns False when nothing could be sent, so a caller does not report
         success for a command that never left.
+
+        Sent is not landed. The parent acks the MQTT no matter what its radio
+        does with the bytes, and the accessory's own reply on the same cmd (a
+        bare `01`) is the only proof the frame reached it — so the write waits
+        for that reply and resends up to `BLE_WRITE_RETRIES` times when it
+        never comes, each resend riding the session the previous attempt
+        opened. A write that ends unconfirmed is still reported delivered: a
+        frame went out, and only the next reading says whether it applied.
         """
         if not self._bridge.connected:
             return False
-        seq = self._ble_seq.get(ble.petkit_id, 0)
-        data = ble_command_frame(cmd, seq, payload)
-        if data is None:
+        if ble_command_frame(cmd, 0, payload) is None:
             log.warning("No BLE opcode known for cmd %s (%s id=%d)",
                         cmd, ble.ble_type, ble.petkit_id)
             return False
+
+        ack = asyncio.Event()
+        key = (ble.petkit_id, cmd)
+        self._write_ack[key] = ack
+        try:
+            for attempt in range(BLE_WRITE_RETRIES + 1):
+                # Only the first attempt gets the full link grace. If the
+                # accessory did not answer that, its radio is slow or gone,
+                # and the connect this loop keeps sending is what wakes it —
+                # a second full wait would just stall the panel for nothing.
+                await self._send_write_frame(
+                    device, ble, cmd, payload,
+                    link_wait=BLE_LINK_WAIT_SECONDS if attempt == 0
+                    else BLE_WRITE_ACK_SECONDS)
+                try:
+                    await asyncio.wait_for(ack.wait(),
+                                           timeout=BLE_WRITE_ACK_SECONDS)
+                    return True
+                except asyncio.TimeoutError:
+                    if attempt < BLE_WRITE_RETRIES:
+                        log.warning("BLE cmd %d to %s went unanswered —"
+                                    " resending (%d/%d)", cmd, ble.ble_type,
+                                    attempt + 1, BLE_WRITE_RETRIES)
+            log.warning("BLE cmd %d to %s went unanswered after %d attempts —"
+                        " the accessory never replied", cmd, ble.ble_type,
+                        BLE_WRITE_RETRIES + 1)
+            return True
+        finally:
+            self._write_ack.pop(key, None)
+
+    async def _send_write_frame(self, device: Device, ble: BLEDevice,
+                                cmd: int, payload: bytes,
+                                link_wait: float) -> None:
+        """Open the session and forward one frame; the ack wait is the caller's.
+
+        A write needs a session that is already open, and the frame must not
+        overtake the link: `connect` first, then the frame only once
+        `relay_over(result=0)` says the radio is linked (bounded by
+        `link_wait`, after which it is sent anyway rather than dropped).
+        """
+        seq = self._ble_seq.get(ble.petkit_id, 0)
+        data = ble_command_frame(cmd, seq, payload)
         self._ble_seq[ble.petkit_id] = (seq + 1) & 0xFF
         ev = self._link_event(ble.petkit_id)
         already_up = bool(self._link_up.get(ble.petkit_id))
@@ -169,14 +233,14 @@ class BLERelay:
         await self._ble_connect(device, ble, action=1)
         if not already_up:
             try:
-                await asyncio.wait_for(ev.wait(), timeout=BLE_LINK_WAIT_SECONDS)
+                await asyncio.wait_for(ev.wait(), timeout=link_wait)
                 if not self._link_up.get(ble.petkit_id):
                     log.warning("BLE link to %s failed (relay_over result != 0)"
                                 " — sending cmd %d anyway", ble.ble_type, cmd)
             except asyncio.TimeoutError:
                 log.warning("BLE link to %s unconfirmed after %ds — sending"
                             " cmd %d anyway", ble.ble_type,
-                            BLE_LINK_WAIT_SECONDS, cmd)
+                            link_wait, cmd)
         now = int(time.time())
         envelope = {
             "method": "thing.service.ble",
@@ -191,7 +255,6 @@ class BLERelay:
         await self._bridge.publish_service(device, "ble", envelope)
         log.info("BLE cmd %d -> %s (mac=%s) via parent %d",
                  cmd, ble.ble_type, ble.mac, device.petkit_id)
-        return True
 
     async def request_ble_reading(self, device: Device, ble: BLEDevice) -> bool:
         """Ask the parent for a reading from this accessory, right now.
@@ -384,14 +447,13 @@ class BLERelay:
           -> `ble_relay_over(result=0)` -> and only THEN the response frames.
           Anything that treats `relay_over` as the end of a session would cut
           off everything it was opened for.
-        * A failed write is not retried. `result=6` on `action=1` means the
-          link never came up (73 of 1081 attempts), and the one `cmd 221`
-          write in that capture hit it: the frame was correct, the session
-          died 38 seconds later, and all 237 subsequent reads still showed the
-          setting unchanged. Nothing noticed. A retry belongs here, but it has
-          to be bounded -- this loop already opens a session per accessory per
-          poll, and a retry that races the next poll would leave the parent's
-          radio permanently busy.
+        * A failed write used to be invisible: `result=6` on `action=1` means
+          the link never came up (73 of 1081 attempts), the frame was forwarded
+          into nothing, and all later reads still showed the setting
+          unchanged, with nothing anywhere saying so. The retry now lives in
+          `publish_ble_command` — it waits for the accessory's reply on the
+          cmd it wrote and resends a bounded number of times, so it cannot
+          race the next poll or leave the parent's radio permanently busy.
         """
         if not self._ble_registry:
             return
@@ -409,6 +471,14 @@ class BLERelay:
         if not ble_dev:
             log.debug("BLE response with no matching accessory (mac=%s)", ble_mac)
             return
+
+        # A frame answering a cmd we wrote is the writer's proof it landed;
+        # release whoever is waiting on it (see `publish_ble_command`). Status
+        # frames match nothing here — the dict only ever holds write cmds.
+        for fcmd, _ in _iter_ble_frames(content):
+            waiter = self._write_ack.get((ble_dev.petkit_id, fcmd))
+            if waiter is not None:
+                waiter.set()
 
         parse = parser_for(ble_dev.ble_type)
         fragment = parse(content) if parse is not None else {}

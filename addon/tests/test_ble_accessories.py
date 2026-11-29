@@ -836,6 +836,19 @@ def _relay_over(bridge, parent, result=0):
         "device": {"mac": "aa:bb:cc:dd:ee:ff"}, "result": result})}})
 
 
+def _write_reply(bridge, parent, cmd):
+    """The accessory answering a write on its own cmd — a bare `01`.
+
+    This, not the parent's MQTT ack, is what proves the frame landed; a write
+    that never sees it is resent (see `publish_ble_command`).
+    """
+    from petkit_local.devices.ble import build_ble_frame
+    content = json.dumps({"device": {"mac": "aa:bb:cc:dd:ee:ff"},
+                          "payload": [{"cmd": cmd,
+                                       "data": build_ble_frame(cmd, 0, bytes([1]))}]})
+    return bridge._handle_event(parent, "ble_response", {"params": {"content": content}})
+
+
 async def test_a_write_waits_for_relay_over_before_sending_its_frame():
     bridge, parent, dev, sent = _write_bridge()
     task = asyncio.create_task(
@@ -843,6 +856,8 @@ async def test_a_write_waits_for_relay_over_before_sending_its_frame():
     await asyncio.sleep(0.05)
     assert sent == ["thing.service.connect"], "the frame overtook the link"
     await _relay_over(bridge, parent)
+    await asyncio.sleep(0.05)  # the frame goes out once the link is up
+    await _write_reply(bridge, parent, 220)
     assert await task is True
     assert sent == ["thing.service.connect", "thing.service.ble"]
 
@@ -851,7 +866,11 @@ async def test_a_write_on_a_link_already_up_does_not_wait():
     """A read just opened the session; the write rides it instead of stalling."""
     bridge, parent, dev, sent = _write_bridge()
     bridge._ble_relay._link_up[700] = True
-    assert await bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0]))
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 220)
+    assert await task is True
     assert sent == ["thing.service.connect", "thing.service.ble"]
 
 
@@ -862,6 +881,8 @@ async def test_a_failed_link_still_sends_instead_of_hanging(monkeypatch):
         bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
     await asyncio.sleep(0.05)
     await _relay_over(bridge, parent, result=6)
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 220)
     assert await task is True
     assert sent == ["thing.service.connect", "thing.service.ble"]
 
@@ -870,9 +891,56 @@ async def test_an_unconfirmed_link_times_out_and_sends_anyway(monkeypatch):
     """A parent that never answers with relay events must not stall writes."""
     import petkit_local.mqtt.ble_relay as ble_relay_module
     monkeypatch.setattr(ble_relay_module, "BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
     bridge, parent, dev, sent = _write_bridge()
     assert await bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0]))
     assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_write_the_accessory_never_answers_is_resent(monkeypatch):
+    """No reply on the cmd = the frame was forwarded into nothing. Send again.
+
+    This is the CTW3 filter-reset failure: the parent acked every frame, the
+    fountain applied none, and nothing anywhere said so. The resend rides the
+    session the previous attempt opened — the manual "send it twice"
+    workaround, made automatic and bounded.
+    """
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    assert await bridge._ble_relay.publish_ble_command(parent, dev, 222, b"")
+    assert sent.count("thing.service.ble") == 1 + ble_relay_module.BLE_WRITE_RETRIES
+
+
+async def test_resending_stops_the_moment_the_accessory_replies(monkeypatch):
+    """One reply on the cmd is enough; a fountain is not a queue to drain."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.3)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 222, b""))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 222)
+    assert await task is True
+    assert sent.count("thing.service.ble") == 1
+
+
+async def test_a_status_frame_does_not_count_as_a_write_reply(monkeypatch):
+    """Only the cmd that was written releases the writer — a 230 push must not."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 222, b""))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 230)  # an unrelated push, not the ack
+    assert await task is True
+    assert sent.count("thing.service.ble") == 1  # no release, no second send
 
 
 def test_setting_the_mode_restates_power_and_suspend():
@@ -1107,7 +1175,10 @@ def test_a_powered_on_zero_mode_reads_as_smart_not_as_nothing():
     assert st["mode"] == 2
 
 
-async def test_a_command_reaches_the_parent_as_a_ble_service_call():
+async def test_a_command_reaches_the_parent_as_a_ble_service_call(monkeypatch):
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     dev.state = {"states": {"powerStatus": 1, "suspendStatus": 1, "mode": 1}}
@@ -1124,7 +1195,10 @@ async def test_a_command_reaches_the_parent_as_a_ble_service_call():
     assert _decode_frame(params["payload"]["data"])[8:11] == bytes([0, 0, 1])
 
 
-async def test_the_sequence_number_advances_per_accessory():
+async def test_the_sequence_number_advances_per_accessory(monkeypatch):
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     for _ in range(3):
@@ -1317,11 +1391,14 @@ async def test_a_frame_that_is_not_a_reading_does_not_end_the_session():
     assert json.loads(bridge._client.sent[-1][1])["params"]["connect_action"] == 0
 
 
-async def test_a_write_opens_the_session_it_needs():
+async def test_a_write_opens_the_session_it_needs(monkeypatch):
     """Published on its own, a write is accepted by the parent, forwarded, and
     does nothing. @strxno saw the same 221 frame acknowledged with a session
     held open and ignored in silence without one — which from here is
     indistinguishable from a frame the accessory refused."""
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     assert await bridge.publish_ble_command(reg.get(10), ble.get(700), 222, b"")
 
