@@ -61,9 +61,16 @@ def _decode_w5_status(data: bytes) -> dict[str, dict[str, int]]:
     states = {name: data[off] for name, off in _W5_STATUS_STATE_OFFSETS.items()}
     # Byte 1 is 0 on a fountain that is switched off, and `powerStatus` at byte
     # 0 already says so — so the 0 carries nothing and costs the last real mode.
+    # But a live W5 was also observed reporting 0 while powered and cycling its
+    # smart schedule, so a powered-on 0 is read as smart (the select would
+    # otherwise flicker to unknown mid-cycle). A 0 under any other power state
+    # still means nothing.
     if states.get("mode") not in FOUNTAIN_MODES:
-        log.debug("W5 reported mode=%s - keeping the last real one", states.get("mode"))
-        states.pop("mode", None)
+        if states.get("mode") == 0 and states.get("powerStatus") == 1:
+            states["mode"] = 2
+        else:
+            log.debug("W5 reported mode=%s - keeping the last real one", states.get("mode"))
+            states.pop("mode", None)
     states["pumpRuntime"] = int.from_bytes(data[6:10], "big")
     consumables = {"filterPercentage": data[_W5_STATUS_FILTER_OFFSET]}
 
@@ -150,14 +157,18 @@ def parse_w5_ble_response(content: Any) -> dict[str, dict[str, Any]]:
     return {k: v for k, v in result.items() if v}
 
 
-def w5_mode_payload(mode: int) -> bytes:
-    """cmd 220 on a W5/W4/CTW2 — `[mode, submode]`.
+def w5_mode_payload(power: int, mode: int) -> bytes:
+    """cmd 220 on a W5/W4/CTW2 — `[power, mode]`.
 
-    One byte carries power and mode together: 0 off, 1 normal, 2 smart. There
-    is no separate power field, so switching the fountain off is mode 0 and
-    switching it on is whichever mode it was last in.
+    Two bytes, not one: byte 0 is power (0 off, 1 on) and byte 1 is mode
+    (1 normal, 2 smart). This is slespersen/PetkitW5BLEMQTT's
+    `set_device_mode(state, mode)`, the origin of the W5 command set, and the
+    field evidence agrees: a live W5 ACKed `[2, 0]` and `[1, 0]` and changed
+    nothing — power 2 is invalid and mode 0 is undefined — which is exactly
+    what the old `[mode, 0]` builder wrote. The CTW3's `[power, suspend,
+    mode]` frame, which works on the same relay path, puts power first too.
     """
-    return bytes([mode & 0xFF, 0x00])
+    return bytes([power & 0xFF, mode & 0xFF])
 
 
 def w5_config_payload(state: dict[str, Any]) -> bytes | None:
@@ -208,17 +219,17 @@ def _w5_command_for(ble_dev: BLEDevice, key: str, value: int) -> tuple[int, byte
 
     if key in ("w5_power", "w5_mode"):
         if key == "w5_mode":
-            mode = value
-        elif value:
-            # One byte is both power and mode, so switching on means naming a
-            # mode — and the one to name is whichever it was last really in.
-            # The decoder never stores a 0 (see `_decode_w5_status`), so this
-            # reads the latched mode; normal is the fallback for a fountain
-            # that has never reported one at all.
-            mode = states.get("mode") or 1
-        else:
-            mode = 0
-        return CMD_SET_MODE, w5_mode_payload(mode)
+            # Choosing a mode means wanting to run in it, so power is pinned
+            # to 1 rather than read from the cached powerStatus — which can
+            # momentarily be 0 mid smart-sleep, and coupling the select to it
+            # would silently write a power-off instead.
+            return CMD_SET_MODE, w5_mode_payload(1, value)
+        # Power off names the mode it is stopping from (harmless either way,
+        # and it keeps the frame the shape the firmware expects); power on
+        # names the mode to resume — the latched one, normal being the
+        # fallback for a fountain that has never reported one at all.
+        mode = states.get("mode") or 1
+        return CMD_SET_MODE, w5_mode_payload(1 if value else 0, mode)
 
     states[_W5_CONFIG_ENTITY_FIELDS[key]] = value
     payload = w5_config_payload(states)
