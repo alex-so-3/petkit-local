@@ -174,6 +174,25 @@ def test_feed_totals_update_corrections_and_ignore_old_days():
     assert device.state["feedState"]["realAmountTotal"] == 3
 
 
+def test_d4s_eating_end_does_not_count_as_a_feed():
+    device = _device("d4s")
+    apply_derived_state(device, "6", {"start_time": 123}, event_id="eating")
+    assert "lastFeed" not in device.state
+    assert "feedState" not in device.state
+
+
+async def test_d4s_eating_end_backfills_existing_other_events(event_store):
+    from petkit_local.events.migrations import backfill_event_rows
+
+    event_id = await event_store.upsert_event({"device_id": 1, "device_type": "d4s",
+        "event_type": "6", "event_kind": "other", "source": "http"})
+    other_id = await event_store.upsert_event({"device_id": 2, "device_type": "t4",
+        "event_type": "19", "event_kind": "other", "source": "http"})
+    await backfill_event_rows(event_store)
+    assert (await event_store.get_event(event_id))["event_kind"] == "feeding"
+    assert (await event_store.get_event(other_id))["event_kind"] == "other"
+
+
 def test_an_mqtt_event_applies_the_state_snapshot_it_carries():
     """The N60 reset that exposed this: the device announced a changed
     sprayResetTime only inside liquid_reset_over, and the property stream was

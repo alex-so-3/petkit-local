@@ -10,6 +10,16 @@ new code to catch that; a property test catches the next one for free.
 from petkit_local.events import codes, ingest
 from petkit_local.utils.const import DEVICE_TYPES_ALL
 
+
+def test_d4s_eating_codes_are_model_scoped_and_not_feed_completion():
+    start = codes.lookup("5", "d4s")
+    end = codes.lookup("6", "d4s")
+    assert start.label == "Eating started" and start.grade == codes.INFERRED
+    assert end.label == "Eating ended" and end.kind == codes.KIND_FEEDING
+    assert end.grade == codes.INFERRED and end.role != codes.ROLE_DONE
+    assert codes.lookup("6", "t4") != end
+    assert "6" in codes.codes_for("d4s")
+
 #: Every HTTP code observed at least once in the reference capture (268 events
 #: from a real T5, firmware 943). None of these may classify as "other".
 OBSERVED_HTTP_CODES = (

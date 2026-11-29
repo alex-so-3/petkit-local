@@ -430,6 +430,18 @@ T4_LITTER_CALIBRATION_DONE = EventCode(
 )
 T4_LITTER_CALIBRATION_RESULTS = {1: "completed"}
 
+# D4S firmware 1.198: 76 code-6 reports have start_time matching an
+# earlier code-5 report, with eating=1 at start and eating=0 at completion.
+# The firmware dispatch is not yet recovered, so the interpretation is inferred.
+D4S_EATING_EVENTS = {
+    "5": EventCode(kind=KIND_FEEDING, label="Eating started", detail=True,
+                   role=ROLE_START, grade=INFERRED, families=frozenset({"d4s"}),
+                   note="D4S 1.198 capture: eating=1 at start; corresponding code 6 names its timestamp."),
+    "6": EventCode(kind=KIND_FEEDING, label="Eating ended", anchor=True,
+                   grade=INFERRED, families=frozenset({"d4s"}),
+                   note="D4S 1.198: 76 reports carry start_time matching code 5; eating=0. Firmware dispatch unverified."),
+}
+
 #: Codes absent from both the firmware RE and our wire. Left unmapped on
 #: purpose so `classify_event_kind` logs them once if a T6/T7 ever sends one,
 #: rather than silently bucketing them into a family they may not belong to.
@@ -1333,6 +1345,8 @@ def lookup(event_type: str | None,
     key = str(event_type)
     if (device_type or "").lower() == "t4" and key == T4_LITTER_CALIBRATION_EVENT:
         return T4_LITTER_CALIBRATION_DONE
+    if (device_type or "").lower() == "d4s" and key in D4S_EATING_EVENTS:
+        return D4S_EATING_EVENTS[key]
 
     category = category_of(device_type) or DEFAULT_HTTP_CATEGORY
     code = HTTP_CODES_BY_CATEGORY.get(category, {}).get(key)
@@ -1358,5 +1372,7 @@ def codes_for(device_type: str | None) -> dict[str, EventCode]:
     table = {**MQTT_EVENT_TOPICS, **HTTP_CODES_BY_CATEGORY.get(category, {})}
     if codename == "t4":
         table[T4_LITTER_CALIBRATION_EVENT] = T4_LITTER_CALIBRATION_DONE
+    if codename == "d4s":
+        table.update(D4S_EATING_EVENTS)
     return {key: code for key, code in table.items()
             if codename in code.families}
