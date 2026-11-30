@@ -17,7 +17,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from petkit_local.devices.base import Device
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.ingest import apply_derived_state
+from petkit_local.events.ingest import apply_derived_state, apply_state_snapshot
 from petkit_local.events.store import EventStore
 from petkit_local.http.server import create_app
 
@@ -179,6 +179,14 @@ def test_d4s_eating_end_does_not_count_as_a_feed():
     apply_derived_state(device, "6", {"start_time": 123}, event_id="eating")
     assert "lastFeed" not in device.state
     assert "feedState" not in device.state
+
+
+def test_d4s_event_snapshot_reports_empty_hopper_and_activity():
+    device = _device("d4s")
+    apply_state_snapshot(device, {"feeding": 0, "eating": 0, "food1": 0, "food2": 1})
+    assert device.state["foodLow"] is True
+    assert device.state["feederActivity"] == "not feeding or eating"
+    assert device.state["food1"] == 0 and device.state["food2"] == 1
 
 
 async def test_d4s_eating_end_backfills_existing_other_events(event_store):

@@ -91,6 +91,8 @@ class EntityDef:
     step: float = 1
     payload_on: str = "ON"
     payload_off: str = "OFF"
+    #: Preserve an unknown binary reading instead of defaulting it to OFF.
+    unknown_if_missing: bool = False
 
     @property
     def unique_id_suffix(self) -> str:
@@ -296,6 +298,9 @@ def _value_template(entity: EntityDef) -> str:
     # no attribute ..." for every publish. Defaulting keeps the rendered value
     # identical while silencing the noise.
     if entity.component in ("binary_sensor", "switch"):
+        if entity.unknown_if_missing:
+            return ("{{ 'None' if " + accessor + " | default(none) is none else "
+                    "('ON' if " + accessor + " else 'OFF') }}")
         return "{{ 'ON' if " + accessor + " | default(false) else 'OFF' }}"
     if entity.component == "select":
         return _select_value_template(entity, accessor)

@@ -266,6 +266,17 @@ FEEDER_DUAL_HOPPER_SENSORS = [
               options=["Empty", "Has food"], option_values=[0, 2]),
 ]
 
+# D4S 1.198 reports these independently. Zero was observed with the app's
+# hopper-1-empty notification; 1 was observed before that warning.
+FEEDER_D4S_HOPPER_SENSORS = [
+    EntityDef(component="sensor", key="hopper1_level", name="Hopper 1",
+              value_path="state.food1", icon="mdi:silo",
+              options=["Empty", "Food detected"], option_values=[0, 1]),
+    EntityDef(component="sensor", key="hopper2_level", name="Hopper 2",
+              value_path="state.food2", icon="mdi:silo",
+              options=["Empty", "Food detected"], option_values=[0, 1]),
+]
+
 #: The single hopper-level reading for a one-hopper next-gen feeder (D4H). It is
 #: the dual `hopper1_level` with the "1" dropped and pointed at the singular
 #: `state.food` the rest of the feeder family uses.

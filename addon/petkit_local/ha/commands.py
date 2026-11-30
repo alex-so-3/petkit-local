@@ -153,7 +153,7 @@ def _finish_t4_litter_calibration(device: Device) -> Command:
     """Confirm the current MAX fill after the owner has double-pressed OK."""
     if device.device_type.lower() != "t4":
         raise Refused("Litter level calibration is verified only for T4")
-    if (not device.online or device.state.get("workingState") != -1
+    if (not device.online or device.cached_safety_keys or device.state.get("workingState") != -1
             or device.state.get("petInTime") != 0):
         raise Refused("Wait until the device is online, idle and no cat is inside")
     return _litter_start(codes.T4_LITTER_CALIBRATION_ACTION)

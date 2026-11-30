@@ -343,6 +343,12 @@ def _result_field(value: Any) -> tuple[str, str]:
 def _event_result(value: Any, event_type: str | None,
                   device_type: str | None) -> tuple[str, str]:
     """Calibration result 1 on a T4 is success, not a cleaning termination."""
+    code = codes.lookup(event_type, device_type)
+    if code and code.kind == codes.KIND_FEEDING:
+        number = to_int(value, None)
+        if (device_type or "").lower() == "d4s" and number in codes.D4S_FEED_RESULT:
+            return codes.D4S_FEED_RESULT[number], codes.INFERRED
+        return _enum(codes.FEED_RESULT, value, "result {n}")
     if ((device_type or "").lower() == "t4"
             and str(event_type) == codes.T4_LITTER_CALIBRATION_EVENT):
         return _enum(codes.T4_LITTER_CALIBRATION_RESULTS, value, "result {n}")
@@ -656,7 +662,7 @@ def event_label(event_type: str | None,
             label = f"{trigger} {noun}" if trigger else noun
         else:
             if code.kind == codes.KIND_FEEDING:
-                outcome, _ = _enum(_FEED_RESULT, result, "result {n}")
+                outcome, _ = _event_result(result, raw_type, device_type)
             else:
                 outcome, _ = _event_result(result, raw_type, device_type)
                 if result == 3 and (content or {}).get("kitten"):

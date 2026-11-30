@@ -110,6 +110,31 @@ async def test_non_numeric_device_id_in_topic_is_ignored():
     assert len(pub._client.published) == before
 
 
+async def test_reconnect_replays_a_cached_telemetry_document():
+    """A restarted add-on must restore retained HA state, not just discovery."""
+    reg, dev, pub = await _setup()
+    pub._client.published.clear()
+    dev.state = {"bowl": 62, "desiccantLeftDays": 19}
+    dev.state_restored = True
+
+    await pub._publish_all_discovery()
+
+    state = [entry for entry in pub._client.published
+             if entry[0] == f"petkit-local/{dev.petkit_id}/state"]
+    assert len(state) == 1
+    assert b'"bowl": 62' in state[0][1].encode()
+
+
+async def test_reconnect_does_not_publish_an_empty_legacy_checkpoint():
+    reg, dev, pub = await _setup()
+    pub._client.published.clear()
+
+    await pub._publish_all_discovery()
+
+    assert not any(topic == f"petkit-local/{dev.petkit_id}/state"
+                   for topic, _, _ in pub._client.published)
+
+
 async def test_start_keeps_one_subscription_across_a_bad_command():
     """End-to-end over start(): a bad command must not cost a rediscovery."""
     reg, dev, pub = await _setup()

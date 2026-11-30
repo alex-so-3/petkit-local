@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.3.0 — 2026-11-29
+
+- Retain the last reported device telemetry across add-on restarts and replay it
+  to Home Assistant after its MQTT connection returns, so previously reported
+  readings do not become unknown while a device is waiting for its next state
+  report.
+- Keep HA availability, MQTT transport sessions, command queues and contact
+  timestamps live-only; restored telemetry is marked as cached in the panel and
+  never makes a device appear online.
+- Preserve feeder daily totals and their feed-episode retry ledger across a
+  restart, preventing a repeated completion report from being counted twice.
+- Require fresh T4 idle and occupancy readings before allowing litter-level
+  calibration after restoring cached telemetry.
+- Show D4S feeding/eating activity and separate hopper readings from device
+  snapshots. Interpret a D4S result 4 as an inferred empty-hopper stop.
+- Show D4S dispensed totals in portions instead of grams, based on observed
+  feeds from both hoppers. Actual food weight varies with the kibble.
+
 ## 2.2.6 — 2026-11-29
 
 - Decode quoted D4S event reports and their state snapshots, and avoid counting

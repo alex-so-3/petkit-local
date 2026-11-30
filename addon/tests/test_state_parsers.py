@@ -1,8 +1,34 @@
 import time
 
+import pytest
+
 from petkit_local.devices.state_parsers import (DEODORANT_TOTAL_DAYS, WORK_MODE_IDLE,
                                                 _days_left_from_reset, normalize_property_params,
                                                 parse_state_report)
+
+
+@pytest.mark.parametrize("parser", [parse_state_report, normalize_property_params])
+def test_d4s_activity_and_empty_hopper_snapshot(parser):
+    empty = parser("d4s", {"food1": 0, "food2": 1, "feeding": 0, "eating": 0})
+    assert empty["food1"] == 0 and empty["food2"] == 1
+    assert empty["foodLow"] is True
+    assert empty["feederActivity"] == "not feeding or eating"
+    active = parser("d4s", {"feeding": 1, "eating": 0, "food1": 1, "food2": 1})
+    assert active["feederActivity"] == "feeding" and active["foodLow"] is False
+    eating = parser("d4s", {"feeding": 0, "eating": 1})
+    assert eating["feederActivity"] == "eating"
+
+
+@pytest.mark.parametrize("parser", [parse_state_report, normalize_property_params])
+def test_d4s_partial_status_does_not_invent_normal_state(parser):
+    partial = parser("d4s", {"food1": 1, "feeding": 0})
+    assert partial["foodLow"] is None and partial["feederActivity"] is None
+    assert parser("d4s", {"feeding": 1})["feederActivity"] == "feeding"
+    assert parser("d4s", {"eating": 1})["feederActivity"] == "eating"
+    assert parser("d4s", {"food1": 0})["foodLow"] is True
+    assert parser("d4s", {"food1": 0.5, "food2": 1})["foodLow"] is None
+    other = parser("d4sh", {"food1": 0, "feeding": 0, "eating": 0})
+    assert "foodLow" not in other and "feederActivity" not in other
 
 
 def test_mqtt_property_post_normalizes_to_flat_keys():

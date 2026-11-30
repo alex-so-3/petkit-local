@@ -379,3 +379,38 @@ def test_every_persisted_field_is_restored():
 
     for key, value in stored.items():
         assert getattr(restored, key) == value, f"{key} was persisted but not restored"
+
+
+def test_telemetry_checkpoint_does_not_restore_liveness_or_command_routing():
+    """Cached telemetry must not resurrect an online MQTT session after reboot."""
+    from petkit_local.devices.base import Device
+
+    original = Device(device_type="d4s", petkit_id=42)
+    original.state = {"bowl": 62, "desiccantLeftDays": 19, "feeding": 0}
+    original.note_state_update(1234.5)
+    original.online = True
+    original.mqtt_connected = True
+    original.last_heartbeat = 1200
+    original.last_mqtt = 1230
+    original.command_queue.append({"method": "thing.service.feed"})
+
+    restored = Device.from_dict(json.loads(json.dumps(original.to_dict())))
+
+    assert restored.state == original.state
+    assert restored.state_updated_at == 1234.5
+    assert restored.state_restored is True
+    assert restored.online is False
+    assert restored.mqtt_connected is False
+    assert restored.last_heartbeat == 0
+    assert restored.last_mqtt == 0
+    assert restored.command_queue == []
+
+
+def test_fresh_telemetry_clears_the_cached_marker():
+    from petkit_local.devices.base import Device
+
+    restored = Device.from_dict({"device_type": "d4s", "petkit_id": 42,
+                                 "state": {"bowl": 62}, "state_updated_at": 1})
+    restored.note_state_update(2)
+    assert restored.state_restored is False
+    assert restored.state_updated_at == 2

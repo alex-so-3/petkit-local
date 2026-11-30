@@ -444,11 +444,14 @@ def apply_state_snapshot(device: Device, state: Any) -> bool:
         return False
 
     device.state.update(state)  # raw, for the panel's Debug info and the echoes
-    device.state.update(parse_state_report(device.device_type, state))
-    device.state.update(normalize_property_params(device.device_type, state))
+    parsed = parse_state_report(device.device_type, state)
+    parsed.update(normalize_property_params(device.device_type, state))
+    device.state.update(parsed)
+    device.cached_safety_keys.difference_update(parsed)
     clear_completed_t4_calibration(device)
     apply_consumable_state(device)
     device.last_state_report = time.time()
+    device.note_state_update(device.last_state_report)
     return True
 
 
@@ -520,6 +523,11 @@ def apply_derived_state(device: Device, event_type: str, content: dict, *,
     if code is None:
         return
 
+    # An event without a snapshot cannot make cached telemetry fresh. Preserve
+    # the checkpoint marker and its timestamp until a state report arrives.
+    if not device.state_restored:
+        device.note_state_update()
+
     _apply_t4_calibration_event(device, event_type, content, event_time)
 
     if code.kind == codes.KIND_CLEANING and code.role == codes.ROLE_DONE:
@@ -557,11 +565,12 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
     feed that dispensed nothing — a jam, an outlet block — is not a dispense,
     so it neither counts nor adds.
 
-    NOT persisted: `Device.to_dict` deliberately excludes `state`, and this
-    stays inside it. The totals are lost on restart and rebuilt from the day's
-    remaining feeds, which is the same trade every other `state` key makes.
+    The current-day total and its per-episode retry ledger are checkpointed
+    with telemetry, so an add-on restart does not blank HA or double a retried
+    completion.  The device's next day still resets the accumulator using its
+    own `day` value.
     """
-    grams = sum(
+    amount = sum(
         to_float(content.get(key), 0) or 0
         for key in ("real_amount", "real_amount1", "real_amount2",
                     "realAmount", "realAmount1", "realAmount2")
@@ -578,13 +587,13 @@ def _accumulate_feed_totals(device: Device, content: dict, *, event_id: str | No
         totals = {"day": day, "times": 0, "realAmountTotal": 0}
         device.feed_event_amounts.clear()
     previous = device.feed_event_amounts.get(event_id, 0) if event_id else 0
-    if grams <= 0 and previous <= 0:
+    if amount <= 0 and previous <= 0:
         return
     if event_id:
-        device.feed_event_amounts[event_id] = max(grams, 0)
-    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + int(grams > 0) - int(previous > 0)
+        device.feed_event_amounts[event_id] = max(amount, 0)
+    totals["times"] = int(to_float(totals.get("times"), 0) or 0) + int(amount > 0) - int(previous > 0)
     totals["realAmountTotal"] = round(
-        (to_float(totals.get("realAmountTotal"), 0) or 0) + max(grams, 0) - previous, 1)
+        (to_float(totals.get("realAmountTotal"), 0) or 0) + max(amount, 0) - previous, 1)
     device.state["feedState"] = totals
 
 

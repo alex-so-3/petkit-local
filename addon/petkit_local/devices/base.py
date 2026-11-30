@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import time
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -112,10 +113,10 @@ class Device:
     """One registered PetKit device: its identity, credentials and live state.
 
     Created on `dev_signup` and persisted to `devices.json` by `DeviceRegistry`.
-    Only identity, credentials and `config` survive a restart (`to_dict`);
-    `state`, `command_queue` and the liveness timestamps are rebuilt from the
-    device's next contact, so nothing transient may become the only copy of
-    something we cannot re-derive.
+    Identity, credentials, configuration and a last-reported telemetry
+    checkpoint survive a restart (`to_dict`).  The checkpoint is deliberately
+    separate from liveness: it can keep HA useful after a restart, but cannot
+    make a device appear online before it contacts us again.
 
     The MQTT triple (`mqtt_product_key`, `mqtt_device_name`,
     `mqtt_device_secret`) is the exception: it is minted here exactly once and
@@ -156,6 +157,13 @@ class Device:
 
     last_heartbeat: float = 0.0
     last_state_report: float = 0.0
+    #: Age of the telemetry checkpoint.  It is presentation/provenance only;
+    #: availability must never consult this persisted timestamp.
+    state_updated_at: float = 0.0
+    #: True only between restoring a checkpoint and the first fresh telemetry.
+    state_restored: bool = False
+    #: Cached safety readings cannot authorize a command until reported again.
+    cached_safety_keys: set[str] = field(default_factory=set, repr=False)
     last_seen: float = 0.0  # any HTTP contact from the device
     #: Last frame received from the device over MQTT. A device that gets onto
     #: the broker STOPS polling `poll/{type}/heartbeat` — confirmed on a T5,
@@ -171,7 +179,9 @@ class Device:
     #: topic succeeds silently, so this is the only way to tell a command that
     #: was delivered from one that went nowhere.
     mqtt_subscriptions: list[str] = field(default_factory=list)
-    #: In-memory amounts by feed episode, so retries update rather than add.
+    #: Amounts by feed episode, so retransmits update rather than add.  This
+    #: follows the persisted daily feed total across a restart; otherwise a
+    #: device retrying an old completion would double the retained HA total.
     feed_event_amounts: dict[str, float] = field(default_factory=dict, repr=False)
     created_at: float = field(default_factory=time.time)
     online: bool = False
@@ -383,13 +393,25 @@ class Device:
         self.command_queue.clear()
         return cmds
 
-    def to_dict(self) -> dict[str, Any]:
-        """The persisted form: identity, MQTT credentials and `config` only.
+    def note_state_update(self, when: float | None = None) -> None:
+        """Stamp fresh device-originated telemetry without changing liveness."""
+        self.state_updated_at = float(when) if when is not None else time.time()
+        self.state_restored = False
 
-        Live state (`state`, `command_queue`, the liveness timestamps and flags)
-        is deliberately excluded — it is re-derived from the device's next
-        contact, and persisting it would resurrect a stale "online" after a
-        restart.
+    def _checkpoint_state(self) -> dict[str, Any]:
+        """Detach the JSON-safe telemetry document from live request state."""
+        try:
+            value = json.loads(json.dumps(self.state))
+        except (TypeError, ValueError):
+            # Do not let one malformed device value block registry persistence.
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def to_dict(self) -> dict[str, Any]:
+        """Persist telemetry, but never command queues or live connectivity.
+
+        `online`, MQTT-session details and contact timestamps remain ephemeral;
+        restoring any of them would make HA availability or command routing lie.
         """
         return {
             "device_type": self.device_type,
@@ -407,6 +429,9 @@ class Device:
             "mqtt_device_secret": self.mqtt_device_secret,
             "api_secret": self.api_secret,
             "config": self.config,
+            "state": self._checkpoint_state(),
+            "state_updated_at": self.state_updated_at,
+            "feed_event_amounts": self.feed_event_amounts,
             "created_at": self.created_at,
         }
 
@@ -435,5 +460,17 @@ class Device:
         d.mqtt_device_secret = data.get("mqtt_device_secret", d.mqtt_device_secret)
         d.api_secret = data.get("api_secret", d.api_secret)
         d.config = data.get("config", {})
+        checkpoint = data.get("state")
+        if isinstance(checkpoint, dict):
+            d.state = deepcopy(checkpoint)
+            d.cached_safety_keys = {"workingState", "petInTime"} & d.state.keys()
+            d.state_updated_at = to_float(data.get("state_updated_at"), 0.0) or 0.0
+            d.state_restored = bool(d.state)
+        amounts = data.get("feed_event_amounts")
+        if isinstance(amounts, dict):
+            for event_id, amount in amounts.items():
+                parsed = to_float(amount, None)
+                if isinstance(event_id, (str, int)) and parsed is not None:
+                    d.feed_event_amounts[str(event_id)] = parsed
         d.created_at = data.get("created_at", d.created_at)
         return d

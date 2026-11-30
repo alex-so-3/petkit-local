@@ -38,7 +38,7 @@ from petkit_local.devices.state_tables import (CONSUMABLE_RECORD_KEY, CONSUMABLE
                                                W7H_DEVICE_TIMESTAMPS, W7H_HALLS, W7H_MODELS,
                                                W7H_STATE_FIELDS, WORK_MODE_IDLE)
 from petkit_local.events import codes
-from petkit_local.utils.coerce import to_float
+from petkit_local.utils.coerce import to_float, to_int
 from petkit_local.utils.const import DEVICE_TYPES_FEEDER_NEXT_GEN
 from petkit_local.utils.dicts import dig
 
@@ -158,6 +158,45 @@ def _extract_feeder_next_gen(body: dict[str, Any], state: dict[str, Any],
         return
     _extract_camel(body, list(FEEDER_NEXT_GEN_FIELDS), state)
     _extract_sensor_block(body, state, FEEDER_HALLS)
+
+
+def _extract_d4s_status(body: dict[str, Any], state: dict[str, Any], device_type: str) -> None:
+    """Interpret the D4S's reported activity and per-hopper readings.
+
+    Zero for food1 means empty in a 1.198 capture paired with the owner's
+    hopper-1-empty notification; the cloud integration uses zero for either
+    hopper. Other values are not interpreted as percentages.
+    """
+    if device_type.lower() != "d4s":
+        return
+    def exact_int(key: str) -> int | None:
+        value = body.get(key)
+        number = to_int(value, None)
+        return number if number is not None and to_float(value, None) == number else None
+
+    if "feeding" in body or "eating" in body:
+        feeding = exact_int("feeding")
+        eating = exact_int("eating")
+        if feeding == 1 and eating == 1:
+            state["feederActivity"] = "feeding and eating"
+        elif feeding == 1:
+            state["feederActivity"] = "feeding"
+        elif eating == 1:
+            state["feederActivity"] = "eating"
+        elif feeding == 0 and eating == 0:
+            state["feederActivity"] = "not feeding or eating"
+        else:
+            state["feederActivity"] = None
+    if "food1" in body or "food2" in body:
+        values = []
+        for key in ("food1", "food2"):
+            value = exact_int(key)
+            value = value if value in (0, 1, 2) else None
+            values.append(value)
+            if key in body:
+                state[key] = value
+        state["foodLow"] = (True if 0 in values else
+                            False if all(value is not None for value in values) else None)
 
 
 def _extract_presence_flags(body: dict[str, Any], state: dict[str, Any]) -> None:
@@ -464,6 +503,7 @@ def _parse_feeder(body: dict[str, Any], device_type: str = "") -> dict[str, Any]
     the feeder entities address it as `feedState.<key>`.
     """
     state: dict[str, Any] = {}
+    _extract_d4s_status(body, state, device_type)
     # Only when the device actually said so. A real D4SH report (issue #2, both
     # transports) carries no `workState` at all, so a `, 0)` default would
     # publish a Device Status of 0 the device never sent -- the same trap the
@@ -605,6 +645,7 @@ def normalize_property_params(device_type: str, params: dict[str, Any]) -> dict[
     if not isinstance(params, dict):
         return {}
     flat: dict[str, Any] = {}
+    _extract_d4s_status(params, flat, device_type)
 
     litter = params.get("litter")
     if isinstance(litter, dict):

@@ -175,6 +175,18 @@ def _render(template: str, doc: dict):
     return Template(template).render(value_json=doc)
 
 
+def test_d4s_food_low_is_unknown_until_the_hoppers_report():
+    device = Device(device_type="d4s", petkit_id=1, serial_number="SN")
+    entity, payload = next((e, p) for e, p in _build_all(device) if e.key == "food_low")
+    assert entity.value_path == "state.foodLow"
+    assert _render(payload["value_template"], {"state": {}}) == "None"
+    assert _render(payload["value_template"], {"state": {"foodLow": None}}) == "None"
+    assert _render(payload["value_template"], {"state": {"foodLow": True}}) == "ON"
+    assert _render(payload["value_template"], {"state": {"foodLow": False}}) == "OFF"
+    total, config = next((e, p) for e, p in _build_all(device) if e.key == "total_dispensed")
+    assert total.unit == "portions" and config["unit_of_measurement"] == "portions"
+
+
 def test_device_status_decodes_the_work_mode_instead_of_publishing_a_number():
     """The sensor used to publish a bare int, so HA showed "0" and the panel
     showed "0". `decode.work_mode_name` existed for exactly this and its

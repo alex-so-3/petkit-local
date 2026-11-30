@@ -653,7 +653,7 @@ function renderPanelBody(d) {
       <div><div class="m-k">MAC</div><div class="m-v">${esc(d.mac) || '—'}</div></div>
       <div><div class="m-k">Firmware</div><div class="m-v">${esc(d.firmware) || '—'}</div></div>
       <div><div class="m-k">Last heartbeat</div><div class="m-v">${hbAgo}</div></div>
-      <div><div class="m-k">Last state</div><div class="m-v">${d.last_state_report ? relTime(d.last_state_report) : 'never'}</div></div>
+      <div><div class="m-k">Last telemetry</div><div class="m-v">${d.state_updated_at ? `${relTime(d.state_updated_at)}${d.state_restored ? ' (cached)' : ''}` : 'never'}</div></div>
       <div><div class="m-k">Queued cmds</div><div class="m-v">${esc(d.queue)}</div></div>
       <div><div class="m-k">HTTP / MQTT</div><div class="m-v">${esc(d.http_count)} / ${esc(d.mqtt_count)}</div></div>
       <div><div class="m-k">ProductKey</div><div class="m-v"><code>${esc(d.pk)}</code></div></div>

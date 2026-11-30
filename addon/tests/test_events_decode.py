@@ -268,3 +268,14 @@ def test_a_result_outside_the_cleaning_table_is_not_dressed_up():
         text, grade = decode._result_field(value)
         assert str(value) in text
         assert grade == decode.UNKNOWN
+
+
+def test_d4s_feed_result_four_is_inferred_from_empty_hopper_capture():
+    from petkit_local.events import codes, decode
+
+    assert "hopper empty" in decode.event_label("4", {"result": 4}, "d4s")
+    result = next(field for field in decode.decode_content("4", {"result": 4}, "d4s")
+                  if field.key == "result")
+    assert result.grade == codes.INFERRED
+    assert "hopper empty" not in decode.event_label("4", {"result": 4}, "d4sh")
+    assert "result 6" in decode.event_label("8", {"result": 6, "start_reason": 1}, "t4")

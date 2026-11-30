@@ -200,6 +200,12 @@ class HAPublisher:
         """
         for device in self._registry.all():
             await self.publish_discovery(device)
+            # The broker may have restarted with us.  Replay a durable
+            # telemetry checkpoint, but only when one exists: a legacy device
+            # with no report yet must not replace a broker's useful retained
+            # state with an empty document.
+            if device.state:
+                await self.publish_state(device)
             await self.publish_availability(device)
         if self._ble_registry:
             for ble_dev in self._ble_registry.all():

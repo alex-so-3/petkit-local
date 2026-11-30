@@ -35,6 +35,21 @@ def test_t4_finish_calibration_command_and_entity_are_model_scoped():
             ALL_ACTIONS["finish_litter_calibration"](other)
 
 
+def test_cached_t4_safety_state_cannot_authorize_calibration():
+    device = Device.from_dict({"device_type": "t4", "petkit_id": 1,
+                               "state": {"workingState": -1, "petInTime": 0}})
+    device.online = True
+    apply_derived_state(device, "1", {})
+    assert device.state_restored is True
+    with pytest.raises(Refused):
+        ALL_ACTIONS["finish_litter_calibration"](device)
+    apply_state_snapshot(device, {"device": {"pet_in_time": 0}})
+    with pytest.raises(Refused):
+        ALL_ACTIONS["finish_litter_calibration"](device)
+    apply_state_snapshot(device, {"workState": -1})
+    assert ALL_ACTIONS["finish_litter_calibration"](device)[0] == "start"
+
+
 @pytest.mark.parametrize("state", [
     {"workingState": 0, "petInTime": 0},
     {"workingState": -1, "petInTime": 1},

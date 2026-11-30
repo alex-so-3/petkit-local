@@ -1149,6 +1149,11 @@ FEED_RESULT: dict[int, str] = {
     11: "failed (empty run)",
 }
 
+# One D4S firmware 1.198 feed returned result=4 and food1=0 while the
+# official app reported hopper 1 empty. The general meaning of this result
+# remains inferred until another observation or firmware evidence confirms it.
+D4S_FEED_RESULT: dict[int, str] = {4: "stopped (hopper empty)"}
+
 
 # --- NS7: err{} fault bits -------------------------------------------------
 # A state report carries an `err` OBJECT of named 0/1 bits, and the names are

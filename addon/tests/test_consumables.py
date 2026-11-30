@@ -57,16 +57,16 @@ def test_pressing_reset_n60_records_the_date_and_still_sends_the_real_command():
     assert dev.config[CONSUMABLE_RECORD_KEY]["n60"] > 0
 
 
-def test_the_record_survives_a_restart_which_wipes_state():
-    # `state` is rebuilt from the device's next contact; `config` persists. For
-    # the N50 there is no next contact that would ever carry the date, so
-    # storing it in state would lose it on every add-on restart.
+def test_the_record_and_cached_countdown_survive_a_restart():
+    # The N50 has no device report that can refill this value.  Both its source
+    # record and the last telemetry document now survive a restart.
     dev = _dev()
     record_consumable_reset(dev, "n50", time.time() - 10.5 * 86400)
     record_consumable_reset(dev, "n60", time.time() - 10.5 * 86400)
 
     restarted = Device.from_dict(json.loads(json.dumps(dev.to_dict())))
-    assert restarted.state == {}, "state is not persisted, and must not be"
+    assert restarted.state["deodorantLeftDays"] == DEODORANT_TOTAL_DAYS - 10
+    assert restarted.state_restored is True
 
     apply_consumable_state(restarted)
     # 10.5 days used, so 19.5/34.5 remain -> rounded up, a part-used day counts.
@@ -84,7 +84,7 @@ def test_to_device_info_echoes_the_recorded_stamp_rather_than_zero():
     record_consumable_reset(dev, "n60", stamp)
 
     restarted = Device.from_dict(json.loads(json.dumps(dev.to_dict())))
-    assert restarted.state == {}
+    assert restarted.state["sprayLeftDays"] == SPRAY_TOTAL_DAYS - 3
     assert int(payloads.to_device_info(restarted)["result"]["sprayResetTime"]) == int(stamp)
 
     # A device we have never heard from still gets 0 -- there is nothing to
@@ -137,17 +137,17 @@ def test_every_state_refresh_site_recomputes_the_countdowns():
 
 
 def test_the_countdowns_are_ready_before_the_device_says_anything():
-    """A restart wipes `state`, and the N50 has no device input that would ever
-    refill it -- so reading the countdown must not depend on the device
-    reporting first, or "N50 Days Left" is unknown after every restart. Both
-    document builders recompute, which also keeps the number honest as the
-    calendar moves under a device that has gone quiet."""
+    """The N50 has no device input that can refill it after a restart.
+
+    The telemetry checkpoint keeps the latest value immediately available and
+    both document builders still recompute it as the calendar advances.
+    """
     from petkit_local.web.api.devices import _state_doc
 
     dev = _dev()
     record_consumable_reset(dev, "n50", time.time() - 4 * 86400)
     restarted = Device.from_dict(json.loads(json.dumps(dev.to_dict())))
-    assert restarted.state == {}
+    assert restarted.state["deodorantLeftDays"] == DEODORANT_TOTAL_DAYS - 4
 
     doc = _state_doc(restarted)
     assert doc["state"]["deodorantLeftDays"] == DEODORANT_TOTAL_DAYS - 4
@@ -245,6 +245,22 @@ def test_a_dual_hopper_feed_counts_toward_the_daily_totals():
                                       "realAmountTotal": 15}
 
 
+def test_d4s_two_portion_report_is_counted_as_two_portions():
+    from petkit_local.events.normalize import apply_derived_state
+
+    dev = Device(device_type="d4s", petkit_id=1)
+    report = {"day": 20261130, "real_amount1": 2, "real_amount2": 0, "result": 0}
+    apply_derived_state(dev, "4", report, event_id="test-feed")
+    apply_derived_state(dev, "4", report, event_id="test-feed")
+    assert dev.state["feedState"]["times"] == 1
+    assert dev.state["feedState"]["realAmountTotal"] == 2
+    hopper2 = {"day": 20261130, "real_amount1": 0, "real_amount2": 1, "result": 0}
+    apply_derived_state(dev, "4", hopper2, event_id="test-feed-2")
+    apply_derived_state(dev, "4", hopper2, event_id="test-feed-2")
+    assert dev.state["feedState"]["times"] == 2
+    assert dev.state["feedState"]["realAmountTotal"] == 3
+
+
 def test_a_jammed_feed_dispensed_nothing_and_counts_as_nothing():
     from petkit_local.events import normalize
 
@@ -266,13 +282,30 @@ def test_the_totals_start_over_when_the_device_says_the_day_changed():
                                       "realAmountTotal": 4}
 
 
-def test_the_feed_totals_are_not_persisted():
-    """`Device.to_dict` excludes `state` on purpose and this lives there."""
+def test_the_feed_totals_are_checkpointed():
+    """Event-derived totals and their retry ledger survive together."""
     from petkit_local.events import normalize
 
     dev = Device(device_type="d4h", petkit_id=14)
     normalize.apply_derived_state(dev, "feed_over", {"day": 20260808, "real_amount": 10})
-    assert "feedState" not in json.dumps(dev.to_dict())
+    restarted = Device.from_dict(json.loads(json.dumps(dev.to_dict())))
+    assert restarted.state["feedState"] == {"day": 20260808, "times": 1,
+                                             "realAmountTotal": 10}
+
+
+def test_feed_total_checkpoint_keeps_the_episode_retry_ledger():
+    from petkit_local.events import normalize
+
+    dev = Device(device_type="d4s", petkit_id=14)
+    normalize.apply_derived_state(dev, "feed_over", {
+        "day": 20260808, "real_amount1": 10,
+    }, event_id="episode-1")
+    restarted = Device.from_dict(json.loads(json.dumps(dev.to_dict())))
+    normalize.apply_derived_state(restarted, "feed_over", {
+        "day": 20260808, "real_amount1": 10,
+    }, event_id="episode-1")
+    assert restarted.state["feedState"] == {"day": 20260808, "times": 1,
+                                             "realAmountTotal": 10}
 
 
 def test_pressing_reset_desiccant_starts_its_countdown():

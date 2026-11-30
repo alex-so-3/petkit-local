@@ -441,7 +441,7 @@ async def test_action_form_records_a_consumable_reset_like_the_entity_form():
         await c.close()
 
 
-async def test_action_and_entity_forms_have_the_same_side_effects():
+async def test_action_and_entity_forms_have_the_same_side_effects(monkeypatch):
     """The two request forms are the same press and must stay interchangeable.
 
     Compared on the SHAPE of what each left behind — which config keys, which
@@ -449,6 +449,10 @@ async def test_action_and_entity_forms_have_the_same_side_effects():
     and the envelope carries an epoch id, so two calls a millisecond apart are
     legitimately different.
     """
+    # Feed IDs include the current second and are part of the command params.
+    # Hold them constant so crossing a second between requests cannot fail this test.
+    monkeypatch.setattr("petkit_local.ha.commands._feed_id", lambda: "r_20261130_123_123-1")
+
     def _shape(dev):
         cfg = {k: sorted(v) if isinstance(v, dict) else "set" for k, v in dev.config.items()}
         return sorted(cfg.items())
