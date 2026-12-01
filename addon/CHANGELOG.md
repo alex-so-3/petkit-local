@@ -9,6 +9,8 @@
   field rather than an unused `repeats` field.
 - Keep focus in schedule time and meal-amount fields while editing, so a
   partial value cannot trigger a repaint and save an unintended time.
+- Reject blank or invalid schedule times and portion counts on Save, rather than
+  silently submitting the prior valid value held by the live editor.
 
 ## 2.3.0 — 2026-11-29
 

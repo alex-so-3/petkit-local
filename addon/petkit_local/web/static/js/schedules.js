@@ -287,6 +287,43 @@ function schedActions(id, target) {
     <button class="link"${dat} data-action="sched-revert">Discard</button></span>`;
 }
 
+function invalidScheduleControl(input, message) {
+  // Live edits intentionally do not repaint: doing so destroys a time field
+  // halfway through typing. That also means an invalid visual value can be
+  // newer than SCHEDULE_EDITS, whose last valid value is what Save would send
+  // without this guard. Keep the current field in place, make the reason
+  // visible to assistive/native validation UI, then put the caret back there.
+  input.setCustomValidity(message);
+  if (input.reportValidity) input.reportValidity();
+  input.focus();
+  toast(message);
+  return false;
+}
+
+function validateScheduleControls(saveButton) {
+  const schedule = saveButton.closest('.sched');
+  if (!schedule) return true;
+  const controls = schedule.querySelectorAll('input[type="time"], input.sched-portion');
+  for (const input of controls) {
+    let message = '';
+    if (input.type === 'time') {
+      if (!input.value || clockToMin(input.value) === null) message = 'Enter a valid schedule time';
+    } else {
+      const portions = Number(input.value);
+      if (
+        input.value.trim() === '' ||
+        !Number.isInteger(portions) ||
+        portions < 0 ||
+        portions > 255
+      )
+        message = 'Portions must be a whole number from 0 to 255';
+    }
+    if (message) return invalidScheduleControl(input, message);
+    input.setCustomValidity('');
+  }
+  return true;
+}
+
 function renderSchedules(d, sectionEntities) {
   const targets = d.schedules || [];
   const all = sectionEntities || [];
@@ -509,6 +546,7 @@ onAction('sched-save', async el => {
   const d = DEV_DETAIL.get(id);
   const t = (d.schedules || []).find(s => s.target === target);
   if (!t) return;
+  if (!validateScheduleControls(el)) return;
   try {
     const res = await api(`devices/${id}/schedule`, {
       method: 'POST',
@@ -524,3 +562,5 @@ onAction('sched-save', async el => {
     toast('Save failed: ' + e.message);
   }
 });
+
+export { validateScheduleControls };
