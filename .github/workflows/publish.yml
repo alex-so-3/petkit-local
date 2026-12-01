@@ -115,10 +115,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # A registry path must be lowercase; a GitHub owner need not be.
+      # Use the image requested by the add-on, independently of repository
+      # renames. Otherwise a renamed repo silently publishes elsewhere.
       - name: Registry path
         id: image
-        run: echo "ref=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+        run: |
+          set -eu
+          image=$(sed -n 's/^image: *"\(.*\)"$/\1/p' addon/config.yaml)
+          test -n "$image"
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
 
       - name: Build and push by digest
         id: build
@@ -172,7 +177,8 @@ jobs:
           PUBLISH_RELEASE: ${{ needs.release_plan.outputs.publish_release }}
         run: |
           set -eu
-          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          image=$(sed -n 's/^image: *"\(.*\)"$/\1/p' addon/config.yaml)
+          test -n "$image"
 
           if [ "$PUBLISH_RELEASE" = "true" ]; then
             # `release_plan` already proved this version has notes and no tag.

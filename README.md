@@ -195,7 +195,7 @@ talk you out of it.
 **Settings → Apps → Install app → ⋮ → Repositories**, add:
 
 ```
-https://github.com/eduardoribeiro/petkit-local
+https://github.com/eduardoribeiro/petkit-home
 ```
 
 > Recent Home Assistant releases renamed **Add-ons** to **Apps** in the interface. If your menu still

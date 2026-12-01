@@ -2,7 +2,7 @@ name: "PetKit Home"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
 version: "2.4.2"
 slug: "petkitlocal"
-url: "https://github.com/eduardoribeiro/petkit-local"
+url: "https://github.com/eduardoribeiro/petkit-home"
 # Pull a published image rather than building on the user's machine. One
 # multi-architecture package, which is what the add-on documentation asks for
 # (`{arch}` in the name is its compatibility fallback), built and pushed by
