@@ -1,6 +1,6 @@
-# PetKit Local fork — context and roadmap
+# PetKit Home — context and roadmap
 
-Snapshot: 2026-12-01, fork release 2.4.0. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification.
+Snapshot: 2026-12-01, fork release 2.4.1. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification.
 
 ## Context and goals
 
