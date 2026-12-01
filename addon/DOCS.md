@@ -1,4 +1,4 @@
-# PetKit Local
+# PetKit Home
 
 Local cloud replacement for PetKit devices, packaged as a Home Assistant app.
 Your PetKit litter boxes, feeders, fountains and Bluetooth accessories talk to this app
@@ -26,7 +26,7 @@ PetKit device ──HTTP───► petkit-local ──MQTT discovery──► 
 ## Installation
 
 1. **Settings → Apps → Install app → ⋮ → Repositories**, add this repository's URL,
-   then install **PetKit Local**. (Older Home Assistant releases call the same
+   then install **PetKit Home**. (Older Home Assistant releases call the same
    place *Settings → Add-ons → Add-on Store*.)
 2. Configure the options (below) and start it.
 3. Redirect your device to the app, then power-cycle it. It registers itself

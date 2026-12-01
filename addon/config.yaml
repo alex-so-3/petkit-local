@@ -1,6 +1,6 @@
-name: "PetKit Local"
+name: "PetKit Home"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
-version: "2.4.0"
+version: "2.4.1"
 slug: "petkitlocal"
 url: "https://github.com/eduardoribeiro/petkit-local"
 # Pull a published image rather than building on the user's machine. One
@@ -55,7 +55,7 @@ hassio_api: true
 # Web panel in the HA sidebar (proxied via Ingress; internal port).
 ingress: true
 ingress_port: 8099
-panel_title: "PetKit Local"
+panel_title: "PetKit Home"
 panel_icon: "mdi:cat"
 map:
   - share:rw

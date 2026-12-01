@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1 — 2026-12-01
+
+- Rename the add-on and panel to PetKit Home, with clearer fork attribution.
+  Existing add-on, MQTT, and entity identifiers remain unchanged.
+
 ## 2.4.0 — 2026-12-01
 
 - Treat a reporting D4S with neither feeding nor eating active as idle, while

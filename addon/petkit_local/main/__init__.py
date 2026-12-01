@@ -57,7 +57,7 @@ def main() -> None:
     # above that could still be forwarding a request.
     app.on_cleanup.append(close_proxy_session)
 
-    log.info("Starting petkit-local on port %d", config.http_port)
+    log.info("Starting PetKit Home on port %d", config.http_port)
     log.info("API URL: %s", config.api_url)
     log.info("MQTT broker: port %d %s", config.mqtt_port, "(disabled)" if args.no_mqtt else "")
     log.info("HA MQTT: %s:%d %s", config.ha_mqtt_host, config.ha_mqtt_port,
