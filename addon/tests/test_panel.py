@@ -92,7 +92,9 @@ async def test_index_renders_template_and_links_assets():
         # entry point; a path segment is inherited by all nineteen imports.
         from petkit_local.web import panel as panel_mod
         assert _asset_hrefs(html) == [
+            f"static/logo.svg?v={panel_mod.ASSET_VERSION}",
             f"static/styles.css?v={panel_mod.ASSET_VERSION}",
+            f"static/logo.svg?v={panel_mod.ASSET_VERSION}",
             f"asset/{panel_mod.ASSET_VERSION}/js/main.js",
         ]
     finally:
@@ -103,6 +105,8 @@ async def test_static_assets_are_served():
     app, reg, hub = _panel()
     c = await _mk_client(app)
     try:
+        logo = await c.get("/static/logo.svg")
+        assert logo.status == 200 and "svg" in logo.headers["Content-Type"]
         css = await c.get("/static/styles.css")
         assert css.status == 200 and css.headers["Content-Type"].startswith("text/css")
         assert "--accent" in await css.text()
