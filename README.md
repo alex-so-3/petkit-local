@@ -1,4 +1,8 @@
-# PetKit Local
+# PetKit Home
+
+PetKit Home is an independent fork of [PetKit Local](https://github.com/alex-so-3/petkit-local).
+It is a community project and is not affiliated with or endorsed by PetKit. Existing add-on,
+MQTT, and entity identifiers retain their original names for compatibility.
 
 PetKit's devices route everything through PetKit's servers: the app, the history, the notifications,
 and the video from inside your home. This is a stand-in for those servers that runs on your own
@@ -185,7 +189,7 @@ https://github.com/eduardoribeiro/petkit-local
 > step is there. Everything under the hood is still called an add-on, so `ha addons`, the Supervisor
 > API and this repository's own layout keep that word.
 
-Install **PetKit Local**, then open its **Configuration** tab before starting it:
+Install **PetKit Home**, then open its **Configuration** tab before starting it:
 
 - **If you run the Mosquitto app**, there is nothing to fill in — the Supervisor hands over the
   broker and its credentials.
@@ -313,9 +317,9 @@ records about your network and your PetKit account.
 
 ## 🙇 Credits
 
-Several projects published reverse engineering that saved a great deal of time here. This is an
-independent implementation and no code was copied from any of them, but they answered questions that
-would otherwise have had to be answered from scratch:
+PetKit Home builds on [alex-so-3/petkit-local](https://github.com/alex-so-3/petkit-local)
+and its contributors' implementation. The following projects also published valuable protocol
+and device research:
 
 - **[dwyschka/localkit](https://github.com/dwyschka/localkit)** and its
   [MQTT broker](https://github.com/dwyschka/localkit-broker) — the original local PetKit cloud
@@ -326,6 +330,8 @@ would otherwise have had to be answered from scratch:
   **[pypetkitapi](https://github.com/Jezza34000/py-petkit-api)** (both MIT) — the Home Assistant
   entity definitions, device groupings and value mappings started from this integration and its data
   models.
+- **[RobertD502/home-assistant-petkit](https://github.com/RobertD502/home-assistant-petkit)**
+  (MIT) — an additional cloud integration used as a reference for supported device capabilities.
 - **[aavdberg/ha-petkit](https://github.com/aavdberg/ha-petkit)** (MIT) — the Bluetooth accessories.
   It reaches a fountain the other way round, straight from Home Assistant instead of through a
   relay, which means every command layout in it has been exercised on real hardware. Its CTW3 work

@@ -92,6 +92,16 @@ header h1 {
   gap: 6px;
   align-items: center;
 }
+.brand-logo {
+  width: 25px;
+  height: 25px;
+  object-fit: contain;
+}
+@media (prefers-color-scheme: dark) {
+  .brand-logo {
+    filter: invert(1);
+  }
+}
 nav {
   display: flex;
   gap: 2px;
