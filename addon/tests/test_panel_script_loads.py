@@ -26,6 +26,7 @@ import pytest
 JS_DIR = Path(__file__).resolve().parent.parent / "petkit_local" / "web" / "static" / "js"
 MAIN_JS = JS_DIR / "main.js"
 PROVISION_JS = JS_DIR / "provision.js"
+SCHEDULES_JS = JS_DIR / "schedules.js"
 
 #: Everything the panel touches at load: the delegation listeners, the nav
 #: wiring, `localStorage`, and the first `fetch` its bootstrap fires.
@@ -133,3 +134,39 @@ def test_a_plain_http_page_is_told_it_needs_https_not_a_different_browser(tmp_pa
     )
     r = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=60)
     assert "PROVISION_OK" in r.stdout, r.stderr.strip()[:2000]
+
+
+SCHEDULE_VALIDATION_ASSERTIONS = """
+const input = (type, value) => ({
+  type, value, custom: '', focused: false,
+  classList: {contains: name => name === 'sched-portion' && type === 'number'},
+  setCustomValidity(message) { this.custom = message; },
+  reportValidity() {}, focus() { this.focused = true; },
+});
+const buttonFor = (...inputs) => ({closest: () => ({querySelectorAll: () => inputs})});
+
+const badAmount = input('number', '256');
+if (validateScheduleControls(buttonFor(badAmount)) !== false || !badAmount.focused)
+  throw new Error('out-of-range portion was accepted');
+const blankTime = input('time', '');
+if (validateScheduleControls(buttonFor(blankTime)) !== false || !blankTime.focused)
+  throw new Error('blank schedule time was accepted');
+const validTime = input('time', '12:30');
+const validAmount = input('number', '12');
+if (!validateScheduleControls(buttonFor(validTime, validAmount)))
+  throw new Error('valid schedule controls were rejected');
+console.log('SCHEDULE_VALIDATION_OK');
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_schedule_save_rejects_visible_invalid_live_edits(tmp_path):
+    """Save must not silently submit the older working copy after a bad edit."""
+    harness = tmp_path / "schedules.mjs"
+    harness.write_text(
+        DOM_STUB
+        + f"const {{validateScheduleControls}} = await import({SCHEDULES_JS.as_uri()!r});\n"
+        + SCHEDULE_VALIDATION_ASSERTIONS
+    )
+    r = subprocess.run(["node", str(harness)], capture_output=True, text=True, timeout=60)
+    assert "SCHEDULE_VALIDATION_OK" in r.stdout, r.stderr.strip()[:2000]

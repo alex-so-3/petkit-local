@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0 — 2026-12-01
+
+- Treat a reporting D4S with neither feeding nor eating active as idle, while
+  retaining the separate Feeding, Eating, Error and Home Assistant availability
+  entities for its more specific live conditions.
+- Fix feeder schedule weekday editing: the panel now writes the feeder's `re`
+  field rather than an unused `repeats` field.
+- Keep focus in schedule time and meal-amount fields while editing, so a
+  partial value cannot trigger a repaint and save an unintended time.
+- Reject blank or invalid schedule times and portion counts on Save, rather than
+  silently submitting the prior valid value held by the live editor.
+
 ## 2.3.0 — 2026-11-29
 
 - Retain the last reported device telemetry across add-on restarts and replay it
