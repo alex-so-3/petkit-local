@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2 — 2026-12-01
+
+- Correct the add-on store description heading and use a dog icon in the Home
+  Assistant sidebar. The sidebar accepts an MDI icon, while the actual logo is
+  shown in the add-on and panel.
+
 ## 2.4.1 — 2026-12-01
 
 - Rename the add-on and panel to PetKit Home, with clearer fork attribution.

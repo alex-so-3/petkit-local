@@ -65,6 +65,14 @@ shell commands or a log upload through it.
   appears as its own Home Assistant device, relayed through it.
 - **Home Assistant is optional.** Entities appear by themselves over MQTT discovery when you want
   them; the local cloud and the web panel work without it.
+- **Previously reported telemetry survives a restart.** Cached device readings and feeder daily
+  totals are restored and republished to Home Assistant. The panel marks cached readings, and
+  device availability still depends on live contact.
+- **Dual-hopper D4S controls and activity.** Feed from either hopper, edit feeding schedules, and
+  see reported hopper levels, feeding and eating activity, and totals in portions. A complete
+  report with neither activity active appears as `idle`.
+- **T4 litter calibration.** Finish litter-level calibration from the panel or Home Assistant.
+  Restored safety state is not treated as fresh device feedback.
 - **It tells you when something reaches for the cloud.** Proxy mode is there for adding models, and
   what it blocks on the way through is listed.
 - **The camera feed, as a stream Home Assistant can actually take.** A bundled go2rtc turns the
@@ -85,11 +93,18 @@ other model below is inference until the same is true of it.
 | EverSweet Max Cordless | CTW3 † | — | — |
 | YumShare Dual-Hopper | D4SH | ✅ | — |
 | Fresh Element Gemini | D4S | — | — |
+| Pura Max | T4 | — | — |
 
 Confirmed is not the same as complete: there can still be bugs, and features that are missing.
-The D4S Gemini has completed a local one-portion feed over HTTP heartbeats.
-Leave the default device-facing MQTT TLS listener enabled; the unit tested here
-failed to resume heartbeats after one restart with it disabled.
+The owner's D4S (firmware 1.198) has reported feeding, eating and idle activity during extended
+operation. Feeds from both hoppers have reported their amounts in portions. Separate hopper
+readings are exposed, but the hopper-2-empty indication and feed result 4 still need further
+hardware confirmation. Leave the default device-facing MQTT TLS listener enabled; the unit tested
+here failed to resume heartbeats after one restart with it disabled.
+
+The owner's T4 (firmware 1.652) operates locally with the observed device product key and has
+litter-calibration support. Some event meanings and accessory telemetry remain under investigation;
+see [TODO.md](TODO.md) for the current evidence and outstanding work.
 
 **Should work.** Same firmware family, and the protocol was verified against their firmware — but
 nobody has run one.
@@ -109,7 +124,6 @@ to sit at "unknown".
 | Product | Codename | Camera | On-device AI |
 |---|---|---|---|
 | Pura X | T3 | — | — |
-| Pura Max | T4 | — | — |
 | YumShare Solo | D4H | ✅ | — |
 | YumShare Solo 2 | D4H | ✅ | ✅ |
 | YumShare Dual-Hopper 2 | D4SH | ✅ | ✅ |
@@ -181,7 +195,7 @@ talk you out of it.
 **Settings → Apps → Install app → ⋮ → Repositories**, add:
 
 ```
-https://github.com/eduardoribeiro/petkit-local
+https://github.com/eduardoribeiro/petkit-home
 ```
 
 > Recent Home Assistant releases renamed **Add-ons** to **Apps** in the interface. If your menu still

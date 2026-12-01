@@ -7,7 +7,7 @@ wrong. But one person owns one litter box, so every other model in the README is
 inference until somebody says otherwise, and only an owner can change that. *"T4, everything
 works"* is enough to move a model up the table, and issues that report nothing
 wrong are welcome here. There is a
-[Device report](https://github.com/eduardoribeiro/petkit-local/issues/new?template=device_report.yml)
+[Device report](https://github.com/eduardoribeiro/petkit-home/issues/new?template=device_report.yml)
 template that asks for nothing you would have to go and collect.
 
 Also welcome:

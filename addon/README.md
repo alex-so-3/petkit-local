@@ -1,4 +1,4 @@
-# PetKit Local
+# PetKit Home
 
 Local cloud replacement for PetKit litter boxes, feeders, water fountains and their Bluetooth
 accessories. Your devices connect to this instead of PetKit's servers: it answers as the official
