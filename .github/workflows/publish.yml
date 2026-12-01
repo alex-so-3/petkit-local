@@ -35,7 +35,11 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a version-bump run: its release must name exactly the commit
+  # that introduced the version, not a later ordinary merge with the same
+  # config.yaml version. A queued main run sees the newly created tag and
+  # publishes only `dev`.
+  cancel-in-progress: false
 
 jobs:
   release_plan:
