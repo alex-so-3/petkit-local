@@ -26,6 +26,7 @@ from typing import Any
 from petkit_local.devices.base import Device, Refused
 from petkit_local.devices.state_parsers import record_consumable_reset
 from petkit_local.events import codes
+from petkit_local.events.feeding_history import record_manual_feed
 from petkit_local.ha.discovery import EntityDef
 from petkit_local.utils.coerce import to_bool, to_float, to_int
 from petkit_local.utils.const import DEVICE_TYPES_FEEDER_DUAL, DEVICE_TYPES_FEEDER_NEXT_GEN
@@ -271,6 +272,7 @@ def _feed(device: Device, amount1: int, amount2: int = 0) -> Command:
     else:
         params = {"amount": _clamp_byte(amount1)}
     feed_id = _feed_id()
+    record_manual_feed(device, feed_id)
     # Remembered so `feed_realtime_cancel` has something to name. Nothing else
     # knows it: the device echoes it back in `feed_start`/`feed_over`, but a
     # cancel is wanted precisely when neither has arrived yet.

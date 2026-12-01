@@ -57,6 +57,7 @@ from petkit_local.web.api.devices import (
     api_device_log_settings, api_timezone, api_product_key,
     api_devices, api_send_command,
 )
+from petkit_local.web.api.feeding_history import api_feeding_history
 from petkit_local.web.api.logs import (
     api_capture_delete, api_capture_download, api_capture_list, api_capture_read,
     api_device_log_read, api_device_logs, api_events, api_ws,
@@ -262,6 +263,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
 
     # --- timeline + media. The thumb route is registered first because
     # `{path:.*}` would otherwise swallow `thumb/...` as a media path.
+    app.router.add_get("/api/feeding-history", api_feeding_history)
     app.router.add_get("/api/timeline", api_timeline)
     # Registered after the static "/api/events": aiohttp resolves a literal
     # path before a dynamic one, so this cannot shadow the hub's event list.

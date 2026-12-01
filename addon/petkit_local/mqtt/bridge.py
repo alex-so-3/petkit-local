@@ -35,6 +35,7 @@ from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.devices.state_parsers import apply_consumable_state, normalize_property_params
 from petkit_local.ha.categories import get_setting_fields
 from petkit_local.events import codes, ingest
+from petkit_local.events.feeding_history import manual_feed_origin
 from petkit_local.events.ingest import (apply_derived_state, apply_state_snapshot,
                                         entity_for_event, telemetry_only)
 from petkit_local.events.normalize import clear_completed_t4_calibration
@@ -507,6 +508,7 @@ class MQTTBridge:
             # becomes `pet_id` (see ai/pets.py::resolve_pet_ref).
             if self._pet_registry is not None:
                 row["pet_id"] = await self._pet_registry.resolve_pet_ref(row.get("pet_ref"))
+            row["_feeding_origin"] = manual_feed_origin(device, content)
             await self._event_store.upsert_event(row)
             if self._hub is not None:
                 self._hub.publish("event", device.petkit_id, f"{event_type} ({row['event_kind']})")

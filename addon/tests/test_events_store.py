@@ -39,6 +39,26 @@ async def test_prune_events_by_age(event_store: EventStore):
     assert remaining[0]["event_type"] == "b"
 
 
+async def test_feeding_events_survive_store_reopen_and_retry(tmp_path: Path):
+    """A restart keeps the event and a retry updates it instead of duplicating it."""
+    path = tmp_path / "data" / "petkit.db"
+    first = EventStore(path)
+    row = {"event_uid": "feeder-session:4", "related_event": "feeder-session",
+           "device_id": 42, "device_type": "d4s", "event_type": "4",
+           "event_kind": "feeding", "ts": 1000.0,
+           "content_json": {"real_amount1": 2, "real_amount2": 0}}
+    event_id = await first.upsert_event(row)
+    await first.close()
+
+    second = EventStore(path)
+    try:
+        assert (await second.get_event(event_id))["related_event"] == "feeder-session"
+        assert await second.upsert_event(row) == event_id
+        assert len(await second.all_events()) == 1
+    finally:
+        await second.close()
+
+
 async def test_update_event_fields_commits_without_a_transaction(event_store: EventStore):
     eid = await event_store.upsert_event({"device_id": 1, "event_type": "5", "ts": 10.0})
     assert await event_store.update_event_fields(eid, event_kind="cleaning") is True

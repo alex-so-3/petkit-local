@@ -109,6 +109,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
     # Same idea for events: re-derive event_kind/parent_event on rows stored
     # before those were understood, so old sessions group correctly.
     await backfill_event_rows(event_store)
+    # Preserve retained D4S completions before the retention sweeper starts.
+    await event_store.backfill_feeding_history()
 
     # Both registries are constructed before the loop exists (nothing is
     # started in their constructors); this hands them the running loop so

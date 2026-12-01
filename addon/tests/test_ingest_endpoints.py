@@ -345,3 +345,26 @@ async def test_upload_file_info_skips_disabled_capability():
             assert media["status"] == "skipped"
         finally:
             await client.close()
+
+
+async def test_d4s_panel_feed_is_marked_manual_on_http_completion():
+    from petkit_local.ha.categories import get_entities_for_device
+    from petkit_local.ha.commands import handle_ha_command
+
+    with tempfile.TemporaryDirectory() as tmp:
+        client, reg, store, hub, device, _, _ = await _client(tmp)
+        device.device_type = 'd4s'
+        entity = next(e for e in get_entities_for_device(device) if e.key == 'feed_hopper_1')
+        _, cmd = handle_ha_command(device, entity, '')
+        content = {'id': cmd['params']['id'], 'real_amount1': 1, 'real_amount2': 0,
+                   'result': 0, 'manual': 0}
+        try:
+            response = await client.post('/6/d4s/dev_event_report', headers=HDR,
+                data=urllib.parse.urlencode({'event_type': '4', 'event_id': 'session',
+                                              'content': json.dumps(content)}))
+            assert response.status == 200
+            rows = await store.feeding_history(100, 0, 4102444800)
+            assert len(rows) == 1 and rows[0]['origin'] == 'manual'
+        finally:
+            await client.close()
+            await store.close()

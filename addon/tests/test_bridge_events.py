@@ -157,3 +157,23 @@ async def test_ha_event_fires_with_content_not_transport_envelope():
         assert pub.events == [
             (10, "cleaning_event", "clean_over", {"start_reason": 0, "result": 0}),
         ]
+
+
+async def test_d4s_manual_command_matches_mqtt_completion():
+    from petkit_local.ha.categories import get_entities_for_device
+    from petkit_local.ha.commands import handle_ha_command
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _, dev, _, store, _, _, bridge = _setup(tmp)
+        dev.device_type = 'd4s'
+        entity = next(e for e in get_entities_for_device(dev) if e.key == 'feed_hopper_2')
+        _, cmd = handle_ha_command(dev, entity, '')
+        try:
+            await bridge._handle_event(dev, 'feed_over', {'params': {
+                'event_id': 'manual-session', 'content': json.dumps({
+                    'id': cmd['params']['id'], 'real_amount1': 0,
+                    'real_amount2': 1, 'manual': 0})}})
+            rows = await store.feeding_history(10, 0, 4102444800)
+            assert len(rows) == 1 and rows[0]['origin'] == 'manual'
+        finally:
+            await store.close()

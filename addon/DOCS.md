@@ -218,3 +218,21 @@ Bluetooth at all.
   mode was on, `proxy_http.jsonl` and `proxy_mqtt.jsonl` also carry the full
   exchanges with PetKit **including your account credentials**. Attach only what
   the question needs.
+
+### D4S feeding history API
+
+`GET /api/feeding-history?device=123&start=2026-11-01&end=2026-11-30&group=day`
+returns daily D4S feeding totals; use `group=month` for monthly totals. Dates
+are inclusive and use the server's local timezone. The API reports **portions**,
+not measured grams. `coverage: unknown` means the server cannot prove all
+feeds were received, and `unknown_amount_episodes` counts reports without both
+hopper quantities. Empty periods are not returned. Feeding origin is currently
+identified as manual only when a completion echoes the unique ID of a
+feed requested from the panel or an HA entity. Other origins remain unknown;
+the D4S field named `manual` does not reliably identify manual feeds. Only events retained at upgrade can be backfilled; reports lost
+while the server was offline are included only if the device later resends them.
+
+The history is kept in the same persistent SQLite database as device events.
+It survives normal restarts and raw-event retention as long as the `/data`
+volume is preserved. The panel API has the same access controls as the existing
+panel: an exposed standalone panel must be protected by the operator.

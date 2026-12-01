@@ -100,6 +100,34 @@ class Event(Base):
     created_at: Mapped[float] = mapped_column(REAL, nullable=False)
 
 
+class FeedingEpisode(Base):
+    """Durable contribution from one D4S feeding completion."""
+
+    __tablename__ = "feeding_episodes"
+    __table_args__ = (Index("idx_feeding_device_time", "device_id", "occurred_at"),)
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    device_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_uid: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    received_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    hopper1: Mapped[float | None] = mapped_column(REAL)
+    hopper2: Mapped[float | None] = mapped_column(REAL)
+    result: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[int | None] = mapped_column(Integer)
+    origin: Mapped[str] = mapped_column(Text, nullable=False, default="unknown")
+    time_source: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class HistoryMigration(Base):
+    """Durable progress for a versioned historical backfill."""
+
+    __tablename__ = "history_migrations"
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    cursor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    complete: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class Media(Base):
     """One file the device uploaded, from `dev_upload_file_info_v2`.
 
