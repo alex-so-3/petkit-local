@@ -185,7 +185,7 @@ def test_d4s_event_snapshot_reports_empty_hopper_and_activity():
     device = _device("d4s")
     apply_state_snapshot(device, {"feeding": 0, "eating": 0, "food1": 0, "food2": 1})
     assert device.state["foodLow"] is True
-    assert device.state["feederActivity"] == "not feeding or eating"
+    assert device.state["feederActivity"] == "idle"
     assert device.state["food1"] == 0 and device.state["food2"] == 1
 
 

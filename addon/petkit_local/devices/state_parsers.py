@@ -184,7 +184,7 @@ def _extract_d4s_status(body: dict[str, Any], state: dict[str, Any], device_type
         elif eating == 1:
             state["feederActivity"] = "eating"
         elif feeding == 0 and eating == 0:
-            state["feederActivity"] = "not feeding or eating"
+            state["feederActivity"] = "idle"
         else:
             state["feederActivity"] = None
     if "food1" in body or "food2" in body:

@@ -12,7 +12,7 @@ def test_d4s_activity_and_empty_hopper_snapshot(parser):
     empty = parser("d4s", {"food1": 0, "food2": 1, "feeding": 0, "eating": 0})
     assert empty["food1"] == 0 and empty["food2"] == 1
     assert empty["foodLow"] is True
-    assert empty["feederActivity"] == "not feeding or eating"
+    assert empty["feederActivity"] == "idle"
     active = parser("d4s", {"feeding": 1, "eating": 0, "food1": 1, "food2": 1})
     assert active["feederActivity"] == "feeding" and active["foodLow"] is False
     eating = parser("d4s", {"feeding": 0, "eating": 1})
