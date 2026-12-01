@@ -4,6 +4,7 @@
 
 - Rename the add-on and panel to PetKit Home, with clearer fork attribution.
   Existing add-on, MQTT, and entity identifiers remain unchanged.
+- Add the PetKit head logo to the add-on and web panel.
 
 ## 2.4.0 — 2026-12-01
 
