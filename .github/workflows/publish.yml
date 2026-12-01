@@ -40,6 +40,9 @@ concurrency:
   # config.yaml version. A queued main run sees the newly created tag and
   # publishes only `dev`.
   cancel-in-progress: false
+  # GitHub's default replaces a pending run. Retain the queue instead: a
+  # version bump must not be displaced by a later ordinary merge.
+  queue: max
 
 jobs:
   release_plan:
@@ -83,10 +86,10 @@ jobs:
               if line.startswith("## "):
                   break
               notes.append(line)
-          text = "\\n".join(notes).strip()
+          text = "\n".join(notes).strip()
           if not text:
               raise SystemExit(f"::error::Changelog entry for {version} is empty")
-          Path(destination).write_text(text + "\\n")
+          Path(destination).write_text(text + "\n")
           PY
           echo "publish_release=true" >> "$GITHUB_OUTPUT"
 
@@ -178,7 +181,7 @@ jobs:
             declared=$(sed -n 's/^version: *"\(.*\)"$/\1/p' addon/config.yaml)
             test -n "$declared"
             primary="$declared"
-            tags="-t ${image}:${declared} -t ${image}:latest"
+            tags="-t ${image}:${declared} -t ${image}:latest -t ${image}:dev"
           else
             # Just the one moving tag. A per-commit tag would be a second name
             # for something the digest already identifies permanently, and it
@@ -231,7 +234,7 @@ jobs:
               if line.startswith("## "):
                   break
               notes.append(line)
-          Path(destination).write_text("\\n".join(notes).strip() + "\\n")
+          Path(destination).write_text("\n".join(notes).strip() + "\n")
           PY
           payload=$(VERSION="$version" NOTES_FILE="$notes" python3 -c '
           import json, os
