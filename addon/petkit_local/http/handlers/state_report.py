@@ -28,7 +28,7 @@ from petkit_local.devices.state_parsers import (
 )
 from petkit_local.http.handlers._common import device_id, request_device
 from petkit_local.utils.capture import capture_record
-from petkit_local.utils.timeutil import cloud_timestamp
+from petkit_local.utils.timeutil import cloud_timestamp, local_offset_hours
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +76,8 @@ async def handle_state_report(request: web.Request) -> web.Response:
     its report is parsed only far enough to mirror onto the panel.
 
     Returns:
-        ``{"result": {"interval": 30, "time": "<ISO-8601 with milliseconds>"}}``.
+        ``{"result": {"interval": 30, "time": "<ISO-8601 with milliseconds>",
+        "timezone": <hours east of UTC>}}``.
         `interval` is how many seconds the device waits before reporting again,
         so it is the knob that sets state freshness for every HA sensor.
     """
@@ -142,14 +143,24 @@ async def handle_state_report(request: web.Request) -> web.Response:
         if on_state:
             await on_state(device, body)
 
-    return web.json_response({
-        "result": {
-            # DELIBERATELY not the cloud's value. PetKit answers 3600 here; we
-            # keep 30 because this interval is how often an idle device pushes
-            # the state every HA sensor reads, and hourly refreshes would be a
-            # visible regression. Events carry a state snapshot of their own,
-            # so the cloud can afford to be quiet and we cannot.
-            "interval": 30,
-            "time": cloud_timestamp(),
-        }
-    })
+    result: dict = {
+        # DELIBERATELY not the cloud's value. PetKit answers 3600 here; we
+        # keep 30 because this interval is how often an idle device pushes
+        # the state every HA sensor reads, and hourly refreshes would be a
+        # visible regression. Events carry a state snapshot of their own,
+        # so the cloud can afford to be quiet and we cannot.
+        "interval": 30,
+        "time": cloud_timestamp(),
+        # The D4SH firmware re-reads its timezone from THIS reply at boot
+        # (`get_ctime_timezone`: "get state res timzone = %.2f"): a missing
+        # field parses as 0.00 and overwrites the correct offset it got from
+        # `dev_device_info` milliseconds earlier, burning UTC wall time into
+        # video watermarks and firing every scheduled meal 5h late until the
+        # next reboot. Observed live 2026-12-02 after a 01:31 ET reboot.
+        # A NUMBER here, like dev_device_info — that is what the firmware's
+        # JSON parser reads for this field (unlike property.set, which wants
+        # a string).
+        "timezone": device.timezone_offset if device is not None
+        else local_offset_hours(),
+    }
+    return web.json_response({"result": result})
