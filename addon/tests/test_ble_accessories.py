@@ -10,6 +10,7 @@ entered here.
 Everything downstream of that already existed and was completely untested,
 which is how it stayed unreachable for so long.
 """
+import asyncio
 import json
 import tempfile
 from pathlib import Path
@@ -803,6 +804,145 @@ def test_a_command_we_have_no_frame_for_is_not_invented():
     assert ble_command_frame(221, 0, b"\x01") is not None
 
 
+# --- the write must not overtake the link ------------------------------------
+#
+# The parent forwards a `thing/service/ble` frame into whatever its radio is
+# holding at that instant. Published in the same breath as the `connect`, it
+# arrives before the accessory is linked and is forwarded into nothing: the
+# parent acks the MQTT, the accessory never sees the frame, and every mode
+# write to a W5 and a CTW3 behind a D4SH was lost exactly this way while reads
+# (which send no frame at all) worked. The parent's `ble_relay_over(result=0)`
+# is the only proof the link is up, so the frame waits for it.
+
+def _write_bridge():
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=10, device_type="t5", serial_number="SN10")
+    ble = BLERegistry()
+    ble.register(ble_type="w5", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
+    bridge = MQTTBridge(reg, _FakePublisher(), ble)
+    sent = []
+
+    class _Client:
+        async def publish(self, topic, payload):
+            sent.append(json.loads(payload)["method"])
+
+    bridge._client = _Client()
+    return bridge, reg.get(10), ble.get(700), sent
+
+
+def _relay_over(bridge, parent, result=0):
+    import json as _json
+    return bridge._handle_event(parent, "ble_relay_over", {"params": {"content": _json.dumps({
+        "device": {"mac": "aa:bb:cc:dd:ee:ff"}, "result": result})}})
+
+
+def _write_reply(bridge, parent, cmd):
+    """The accessory answering a write on its own cmd — a bare `01`.
+
+    This, not the parent's MQTT ack, is what proves the frame landed; a write
+    that never sees it is resent (see `publish_ble_command`).
+    """
+    from petkit_local.devices.ble import build_ble_frame
+    content = json.dumps({"device": {"mac": "aa:bb:cc:dd:ee:ff"},
+                          "payload": [{"cmd": cmd,
+                                       "data": build_ble_frame(cmd, 0, bytes([1]))}]})
+    return bridge._handle_event(parent, "ble_response", {"params": {"content": content}})
+
+
+async def test_a_write_waits_for_relay_over_before_sending_its_frame():
+    bridge, parent, dev, sent = _write_bridge()
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    assert sent == ["thing.service.connect"], "the frame overtook the link"
+    await _relay_over(bridge, parent)
+    await asyncio.sleep(0.05)  # the frame goes out once the link is up
+    await _write_reply(bridge, parent, 220)
+    assert await task is True
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_write_on_a_link_already_up_does_not_wait():
+    """A read just opened the session; the write rides it instead of stalling."""
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 220)
+    assert await task is True
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_failed_link_still_sends_instead_of_hanging(monkeypatch):
+    """result != 0 releases the waiter; the write degrades to send-anyway."""
+    bridge, parent, dev, sent = _write_bridge()
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0])))
+    await asyncio.sleep(0.05)
+    await _relay_over(bridge, parent, result=6)
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 220)
+    assert await task is True
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_an_unconfirmed_link_times_out_and_sends_anyway(monkeypatch):
+    """A parent that never answers with relay events must not stall writes."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
+    bridge, parent, dev, sent = _write_bridge()
+    assert await bridge._ble_relay.publish_ble_command(parent, dev, 220, bytes([1, 0]))
+    assert sent == ["thing.service.connect", "thing.service.ble"]
+
+
+async def test_a_write_the_accessory_never_answers_is_resent(monkeypatch):
+    """No reply on the cmd = the frame was forwarded into nothing. Send again.
+
+    This is the CTW3 filter-reset failure: the parent acked every frame, the
+    fountain applied none, and nothing anywhere said so. The resend rides the
+    session the previous attempt opened — the manual "send it twice"
+    workaround, made automatic and bounded.
+    """
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    assert await bridge._ble_relay.publish_ble_command(parent, dev, 222, b"")
+    assert sent.count("thing.service.ble") == 1 + ble_relay_module.BLE_WRITE_RETRIES
+
+
+async def test_resending_stops_the_moment_the_accessory_replies(monkeypatch):
+    """One reply on the cmd is enough; a fountain is not a queue to drain."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.3)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 222, b""))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 222)
+    assert await task is True
+    assert sent.count("thing.service.ble") == 1
+
+
+async def test_a_status_frame_does_not_count_as_a_write_reply(monkeypatch):
+    """Only the cmd that was written releases the writer — a 230 push must not."""
+    import petkit_local.mqtt.ble_relay as ble_relay_module
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr(ble_relay_module, "BLE_WRITE_RETRIES", 0)
+    bridge, parent, dev, sent = _write_bridge()
+    bridge._ble_relay._link_up[700] = True
+    task = asyncio.create_task(
+        bridge._ble_relay.publish_ble_command(parent, dev, 222, b""))
+    await asyncio.sleep(0.05)
+    await _write_reply(bridge, parent, 230)  # an unrelated push, not the ack
+    assert await task is True
+    assert sent.count("thing.service.ble") == 1  # no release, no second send
+
+
 def test_setting_the_mode_restates_power_and_suspend():
     """cmd 220 carries all three. Sending it with only the field that changed
     would switch the fountain off as a side effect of changing its mode."""
@@ -970,9 +1110,58 @@ def test_a_w5_settings_write_restates_the_schedules_it_did_not_change():
     dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
     cmd, payload = ble_command_for(dev, "w5_brightness", 3)
     assert cmd == CMD_SET_CONFIG
-    assert len(payload) == 14
+    assert len(payload) == 13                    # the official app's block
     assert payload[3] == 3                       # the one field asked for
-    assert payload == W5_CONFIG[:3] + bytes([3]) + W5_CONFIG[4:]
+    assert payload == W5_CONFIG[:3] + bytes([3]) + W5_CONFIG[4:13]
+
+
+def test_a_w5_settings_write_is_13_bytes_because_the_app_sends_13():
+    """A live W5 ACKed every cmd-221 with `01` and re-read unchanged: the
+    14-byte block (trailing `isLock`) is one byte longer than anything the
+    official app or slespersen ever sends, and the fountain ACKs frames it
+    then ignores. Both field-proven builders stop after `noDisturbingEndTime`
+    — so a non-lock write must be byte-identical to the app's frame."""
+    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    for key, value in (("w5_light", 0), ("w5_dnd", 0),
+                       ("w5_smart_work", 30), ("w5_smart_sleep", 15)):
+        _, payload = ble_command_for(dev, key, value)
+        assert len(payload) == 13, key
+
+
+def test_a_w5_child_lock_write_is_the_only_one_that_appends_the_lock_byte():
+    """No field-proven builder ever sends the lock byte, so it rides only on
+    the write that asks for it — every other frame stays the app's 13 bytes."""
+    from petkit_local.devices.ble import _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    _, payload = ble_command_for(dev, "w5_child_lock", 0)
+    assert len(payload) == 14
+    assert payload[13] == 0
+
+
+def test_a_w5_brightness_write_needs_the_light_ring_on():
+    """The official app refuses brightness while the ring is off — the
+    fountain ignores the byte, so the write would be another silent ACK."""
+    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+
+    dark = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    dark.state["states"]["lampRingSwitch"] = 0
+    with pytest.raises(Refused):
+        ble_command_for(dark, "w5_brightness", 2)
+
+
+def test_a_w5_smart_cycle_time_out_of_range_is_refused_not_acknowledged():
+    """slespersen's field notes: both smart times run 1-60 minutes. The write
+    that started this bug was a smartSleepTime of 0 — ACKed, ignored."""
+    from petkit_local.devices.ble import Refused, _decode_w5_config, ble_command_for
+
+    dev = _paired_w5(**_decode_w5_config(W5_CONFIG))
+    with pytest.raises(Refused):
+        ble_command_for(dev, "w5_smart_sleep", 0)
+    with pytest.raises(Refused):
+        ble_command_for(dev, "w5_smart_work", 61)
 
 
 def test_a_w5_settings_write_is_refused_until_a_settings_frame_arrives():
@@ -984,17 +1173,22 @@ def test_a_w5_settings_write_is_refused_until_a_settings_frame_arrives():
         ble_command_for(_paired_w5(smartWorkingTime=5, smartSleepTime=10), "w5_light", 1)
 
 
-def test_a_w5_power_write_names_the_mode_because_one_byte_carries_both():
-    """cmd 220 byte 0 is 0 off, 1 normal, 2 smart — there is no separate power
-    field, so switching on means naming a mode."""
+def test_a_w5_write_puts_power_first_and_mode_second():
+    """cmd 220 is `[power, mode]` — slespersen's `set_device_mode(state,
+    mode)`. The old `[mode, 0]` builder wrote the mode into the power byte
+    and left the mode byte 0, which is why every write no-oped on a live W5
+    (power 2 invalid, mode 0 undefined)."""
     from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
-    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([2, 0]))
-    assert ble_command_for(smart, "w5_power", 0) == (CMD_SET_MODE, bytes([0, 0]))
-    assert ble_command_for(smart, "w5_mode", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
+    assert ble_command_for(smart, "w5_power", 0) == (CMD_SET_MODE, bytes([0, 2]))
+    # A mode write pins power on: choosing a mode means wanting to run in it,
+    # and the cached powerStatus can be 0 mid smart-sleep.
+    assert ble_command_for(smart, "w5_mode", 1) == (CMD_SET_MODE, bytes([1, 1]))
+    assert ble_command_for(smart, "w5_mode", 2) == (CMD_SET_MODE, bytes([1, 2]))
     # Never reported: normal, rather than a fountain that will not switch on.
-    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 1]))
 
 
 def test_the_w5_filter_reset_is_the_same_command_on_both_families():
@@ -1003,7 +1197,37 @@ def test_the_w5_filter_reset_is_the_same_command_on_both_families():
     assert ble_command_for(_paired_w5(), "w5_reset_filter", 0)[0] == CMD_RESET_FILTER
 
 
-async def test_a_command_reaches_the_parent_as_a_ble_service_call():
+# --- raw mode probe (debug) --------------------------------------------------
+#
+# A live W5 runs its smart cycle reporting mode byte 0, which the documented
+# enum (1 normal / 2 smart) has no value for. The raw byte therefore has to be
+# visible and any byte writable, to map a firmware's real enum without
+# reflashing. These pin that pair down.
+
+#: cmd 210 off a live W5 mid smart cycle: powered, pump running, mode byte 0.
+W5_SMART_REPORTING_ZERO = "AQAAAAABANk2AwABAADZNA%3D%3D"
+
+
+def _w5_decode(encoded, cmd=210):
+    from petkit_local.devices.ble import parse_w5_ble_response
+    return parse_w5_ble_response(
+        {"device": {"type": 14, "mac": "aabbccddeeff"},
+         "payload": [{"cmd": cmd, "data": encoded}]})
+
+
+def test_a_powered_on_zero_mode_reads_as_smart_not_as_nothing():
+    """A live W5 mid smart cycle is powered and reports mode byte 0. The
+    select needs a mode, so a powered-on 0 decodes to smart instead of being
+    dropped."""
+    st = _w5_decode(W5_SMART_REPORTING_ZERO)["states"]
+    assert st["powerStatus"] == 1
+    assert st["mode"] == 2
+
+
+async def test_a_command_reaches_the_parent_as_a_ble_service_call(monkeypatch):
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     dev.state = {"states": {"powerStatus": 1, "suspendStatus": 1, "mode": 1}}
@@ -1020,7 +1244,10 @@ async def test_a_command_reaches_the_parent_as_a_ble_service_call():
     assert _decode_frame(params["payload"]["data"])[8:11] == bytes([0, 0, 1])
 
 
-async def test_the_sequence_number_advances_per_accessory():
+async def test_the_sequence_number_advances_per_accessory(monkeypatch):
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     dev = ble.get(700)
     for _ in range(3):
@@ -1128,16 +1355,15 @@ def test_a_powered_off_w5_does_not_forget_which_mode_it_was_in():
 
 
 def test_switching_a_w5_back_on_returns_it_to_smart():
-    """The whole point of latching. `w5_power` has no mode of its own — one
-    byte carries both — so turning the fountain on has to name the mode it was
-    last in, or a smart-mode fountain quietly becomes a normal-mode one every
-    time somebody uses the switch."""
+    """The whole point of latching. Turning the fountain on has to name the
+    mode it was last in — `[power, mode]` — or a smart-mode fountain quietly
+    becomes a normal-mode one every time somebody uses the switch."""
     from petkit_local.devices.ble import CMD_SET_MODE, ble_command_for
 
     smart = _paired_w5(mode=2)
-    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([2, 0]))
+    assert ble_command_for(smart, "w5_power", 1) == (CMD_SET_MODE, bytes([1, 2]))
     # Never reported one: normal, rather than a fountain that will not start.
-    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 0]))
+    assert ble_command_for(_paired_w5(), "w5_power", 1) == (CMD_SET_MODE, bytes([1, 1]))
 
 
 # --- telling the parent its list changed -------------------------------------
@@ -1214,11 +1440,14 @@ async def test_a_frame_that_is_not_a_reading_does_not_end_the_session():
     assert json.loads(bridge._client.sent[-1][1])["params"]["connect_action"] == 0
 
 
-async def test_a_write_opens_the_session_it_needs():
+async def test_a_write_opens_the_session_it_needs(monkeypatch):
     """Published on its own, a write is accepted by the parent, forwarded, and
     does nothing. @strxno saw the same 221 frame acknowledged with a session
     held open and ignored in silence without one — which from here is
     indistinguishable from a frame the accessory refused."""
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_LINK_WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_ACK_SECONDS", 0.05)
+    monkeypatch.setattr("petkit_local.mqtt.ble_relay.BLE_WRITE_RETRIES", 0)
     bridge, reg, ble = _bridge_with("d4sh")
     assert await bridge.publish_ble_command(reg.get(10), ble.get(700), 222, b"")
 

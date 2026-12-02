@@ -27,16 +27,30 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 DATE_FORMAT = "%Y-%m-%d"
 
 
-def cloud_timestamp(when: float | None = None) -> str:
+def cloud_timestamp(when: float | None = None,
+                    offset_hours: float | None = None) -> str:
     """A UTC instant in the format PetKit's cloud puts on the wire.
 
     `2026-07-15T05:19:42.000+0000` — milliseconds, and a `+0000` offset with no
     colon. NOT `datetime.isoformat()`, which produces `+00:00` and would be a
     different string to whatever parses it on the device. Confirmed against
     captured `dev_state_report` and `dev_schedule_get` replies.
+
+    `offset_hours` renders the SAME instant at that offset instead (e.g.
+    `-5.0` → `...-0500`). The D4SH firmware reads the device's timezone out of
+    this string's offset (`get_ctime_timezone`), so answering `+0000` to a box
+    in UTC-5 resets its timezone to 0 at every boot — the epoch stays right but
+    the watermark burns UTC wall time. The instant encoded is identical for
+    any offset, so a firmware that parses the offset correctly cannot tell the
+    difference about the clock, only about the zone.
     """
-    now = datetime.fromtimestamp(when, timezone.utc) if when is not None \
-        else datetime.now(timezone.utc)
+    if offset_hours is None:
+        now = datetime.fromtimestamp(when, timezone.utc) if when is not None \
+            else datetime.now(timezone.utc)
+    else:
+        tz = timezone(timedelta(hours=offset_hours))
+        now = datetime.fromtimestamp(when, tz) if when is not None \
+            else datetime.now(tz)
     return (now.strftime("%Y-%m-%dT%H:%M:%S.")
             + f"{now.microsecond // 1000:03d}"
             + now.strftime("%z"))

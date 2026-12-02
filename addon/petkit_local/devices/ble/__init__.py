@@ -67,6 +67,11 @@ _RESET_FILTER_KEYS = {"ctw3_reset_filter", "w5_reset_filter"}
 #: Empty. mr-ransel's notes say so and PetKit's app agrees — its
 #: `getCTW3ResetFilterElement` is `PetkitBleMsg(222, new byte[0])`.
 #: aavdberg/ha-petkit sends a single zero; 1.6.1 copied that.
+#: Field-proven on both fountains behind the D4SH (2026-11-29): the CTW3
+#: answers this frame with `01` and its own status frame then reports
+#: filterPercent 100 / filterWarning off — when the frame actually reaches
+#: it. A reset that "does nothing" is the frame being forwarded into a dead
+#: relay session, not a wrong payload (see `mqtt/ble_relay.py` retry).
 _RESET_FILTER_PAYLOAD = b""
 
 

@@ -385,13 +385,18 @@ FOUNTAIN_W7H_SENSORS = [
     EntityDef(component="sensor", key="last_pet_detect", name="Last Pet Detected",
               value_path="state.lastPetDetect", device_class="timestamp",
               icon="mdi:cat"),
-    # Integer state codes whose individual values are NOT known — published raw
-    # rather than behind `options`, because a label per code would be invented.
+    # Integer state codes decoded to labels via the enum-sensor template;
+    # any code NOT listed falls back to the raw number, so a state we have
+    # never seen stays visible instead of blanking. Values confirmed on the
+    # live W7H 2026-12-02 (owner-observed: waste 1=not full/2=full, clean
+    # 0=not empty/3=empty).
     EntityDef(component="sensor", key="clean_tank_state", name="Clean Water Tank State",
-              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic"),
+              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic",
+              options=["Not empty", "Empty"], option_values=[0, 3]),
     EntityDef(component="sensor", key="waste_tank_state", name="Waste Tank State",
               value_path="state.wtState", icon="mdi:delete-variant",
-              entity_category="diagnostic"),
+              entity_category="diagnostic",
+              options=["Not full", "Full"], option_values=[1, 2]),
     # Why the device last restarted. A W7H that connects and then does nothing
     # is a real failure mode — one cost a support round-trip before a reboot
     # fixed it — and this is the field that says a restart happened at all.
@@ -410,13 +415,17 @@ FOUNTAIN_W7H_BINARY_SENSORS = [
     # `pk_hmi_get_water_tary_full_sta`. The log line printed one instruction
     # before the write reads "water tary full sta now=%d,read=%d".
     #
+    # No `problem` device class: a full tray is the NORMAL, wanted state (the
+    # owner confirms ON = full = good) — classing it as a problem made HA paint
+    # the healthy state as an alert.
+    #
     # This shipped as "Waste Tank Full" from 1.1.0 on the opposite reading: that
     # a dedicated tray getter and a separate `taryF` error bit meant the tray
     # was already covered elsewhere, so `stg*` had to be the tank. The dedicated
     # getter is what FILLS this field. The whole `stg*` / `wt*` pair is the
     # other way round from what we assumed — see `waste_tank_installed` below.
     EntityDef(component="binary_sensor", key="tray_full", name="Tray Full",
-              value_path="state.stgFullState", device_class="problem",
+              value_path="state.stgFullState",
               icon="mdi:cup-water"),
     # Running states.
     EntityDef(component="binary_sensor", key="heating", name="Heating",
