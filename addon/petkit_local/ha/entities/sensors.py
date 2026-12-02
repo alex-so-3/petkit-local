@@ -385,13 +385,18 @@ FOUNTAIN_W7H_SENSORS = [
     EntityDef(component="sensor", key="last_pet_detect", name="Last Pet Detected",
               value_path="state.lastPetDetect", device_class="timestamp",
               icon="mdi:cat"),
-    # Integer state codes whose individual values are NOT known — published raw
-    # rather than behind `options`, because a label per code would be invented.
+    # Integer state codes decoded to labels via the enum-sensor template;
+    # any code NOT listed falls back to the raw number, so a state we have
+    # never seen stays visible instead of blanking. Values confirmed on the
+    # live W7H 2026-12-02 (owner-observed: waste 1=not full/2=full, clean
+    # 0=not empty/3=empty).
     EntityDef(component="sensor", key="clean_tank_state", name="Clean Water Tank State",
-              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic"),
+              value_path="state.cwtState", icon="mdi:water", entity_category="diagnostic",
+              options=["Not empty", "Empty"], option_values=[0, 3]),
     EntityDef(component="sensor", key="waste_tank_state", name="Waste Tank State",
               value_path="state.wtState", icon="mdi:delete-variant",
-              entity_category="diagnostic"),
+              entity_category="diagnostic",
+              options=["Not full", "Full"], option_values=[1, 2]),
     # Why the device last restarted. A W7H that connects and then does nothing
     # is a real failure mode — one cost a support round-trip before a reboot
     # fixed it — and this is the field that says a restart happened at all.
