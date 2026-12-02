@@ -150,17 +150,18 @@ async def handle_state_report(request: web.Request) -> web.Response:
         # visible regression. Events carry a state snapshot of their own,
         # so the cloud can afford to be quiet and we cannot.
         "interval": 30,
-        "time": cloud_timestamp(),
-        # The D4SH firmware re-reads its timezone from THIS reply at boot
-        # (`get_ctime_timezone`: "get state res timzone = %.2f"): a missing
-        # field parses as 0.00 and overwrites the correct offset it got from
-        # `dev_device_info` milliseconds earlier, burning UTC wall time into
-        # video watermarks and firing every scheduled meal 5h late until the
-        # next reboot. Observed live 2026-12-02 after a 01:31 ET reboot.
-        # A NUMBER here, like dev_device_info — that is what the firmware's
-        # JSON parser reads for this field (unlike property.set, which wants
-        # a string).
-        "timezone": device.timezone_offset if device is not None
-        else local_offset_hours(),
     }
+    # The D4SH firmware re-reads its timezone from THIS reply at boot
+    # (`get_ctime_timezone`: "get state res timzone = %.2f"), and it takes
+    # the offset from the `time` STRING — a `+0000` answer to a box in UTC-5
+    # resets its timezone to 0 at every boot, burning UTC wall time into
+    # video watermarks and firing every scheduled meal 5h late (observed
+    # live 2026-12-02 after a 01:31 ET reboot; a bare `timezone` NUMBER
+    # beside it is ignored). Render the instant at the device's own offset.
+    # The `timezone` number is kept as well — harmless to parsers that skip
+    # it, and dev_device_info proves this firmware family reads numbers for
+    # that field.
+    tz_off = device.timezone_offset if device is not None else None
+    result["time"] = cloud_timestamp(offset_hours=tz_off)
+    result["timezone"] = tz_off if tz_off is not None else local_offset_hours()
     return web.json_response({"result": result})
