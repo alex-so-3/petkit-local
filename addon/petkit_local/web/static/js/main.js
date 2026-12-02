@@ -43,6 +43,7 @@ import './setup.js';
 import './patchers.js';
 import './provision.js';
 import './timeline.js';
+import './feeding-history.js';
 import './media.js';
 import './pets.js';
 import './cropper.js';

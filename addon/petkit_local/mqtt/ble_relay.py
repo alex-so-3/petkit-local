@@ -22,6 +22,7 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from petkit_local.devices.ble.k3 import update_linked_k3
 from petkit_local.devices.ble import ble_command_frame, parser_for
 from petkit_local.devices.ble.framing import _iter_ble_frames
 from petkit_local.utils.dicts import dig
@@ -244,38 +245,8 @@ class BLERelay:
             await self._ble_connect(device, ble, action=1)
 
     def _update_linked_k3(self, device: Device, params: dict) -> BLEDevice | None:
-        """Merge K3 consumable fields piggybacked on the parent's property post.
-
-        The K3 spray is BLE-only and never posts anything itself: its
-        battery and liquid level ride along in the parent litter box's own
-        property post, which is why they are picked out here rather than in
-        `_handle_ble_response`.
-
-        Returns:
-            The K3 BLEDevice if anything changed (the caller re-publishes it to
-            HA), else None.
-        """
-        if not self._ble_registry:
-            return None
-        k3 = self._ble_registry.get_linked_k3(device.petkit_id)
-        if not k3:
-            return None
-
-        updated = False
-        if "battery" in params:
-            k3.state.setdefault("consumables", {})["battery"] = params["battery"]
-            updated = True
-        if "liquid" in params:
-            k3.state.setdefault("consumables", {})["liquid"] = params["liquid"]
-            updated = True
-
-        if not updated:
-            return None
-        self._ble_registry.mark_dirty()
-        log.info("Updated K3 (id=%d) from parent device %d: battery=%s liquid=%s",
-                 k3.petkit_id, device.petkit_id,
-                 params.get("battery", "?"), params.get("liquid", "?"))
-        return k3
+        """Merge the linked accessory's explicitly reported readings."""
+        return update_linked_k3(self._ble_registry, device.petkit_id, params)
 
     async def _handle_ble_response(self, device: Device, params: dict) -> None:
         """Apply one relayed BLE frame to the accessory it came from.

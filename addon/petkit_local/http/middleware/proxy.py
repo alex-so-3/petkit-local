@@ -8,10 +8,13 @@ the capture. `http/proxy.py` does the transport; this module does the policy.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 
 from aiohttp import web
+
+from petkit_local.ha.learn import learn_settings
 
 from petkit_local.http.dns import loops_back
 from petkit_local.http.handlers._common import request_device
@@ -266,6 +269,9 @@ async def proxy_middleware(request: web.Request, handler: Handler) -> web.Stream
                      f", error {exchange.error.get('code')}" if exchange.error else "")
             return local
 
+        if request.path.rstrip('/').rsplit('/', 1)[-1] == 'dev_device_info':
+            await _learn_from_device_info(request, device, exchange)
+
         return exchange.to_response()
     except asyncio.CancelledError:
         raise
@@ -461,3 +467,23 @@ def _remember_upstream_credentials(request: web.Request, device, exchange) -> No
         log.debug("Incomplete upstream MQTT credentials from %s, ignoring", request.path)
         return
     store.put(device.petkit_id, creds)
+
+
+async def _learn_from_device_info(request: web.Request, device, exchange) -> None:
+    """Learn missing settings from the redacted reply without changing it."""
+    try:
+        reply = json.loads(exchange.body)
+        result = reply.get('result') if isinstance(reply, dict) else None
+        settings = result.get('settings') if isinstance(result, dict) else None
+        learned = learn_settings(device, settings, source='proxied device info', only_missing=True)
+        if learned:
+            registry = request.app.get('registry')
+            if registry is not None:
+                registry.mark_dirty()
+            publisher = request.app.get('ha_publisher')
+            if publisher is not None:
+                await asyncio.wait_for(publisher.publish_state(device), 2.0)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception('PROXY: could not learn device settings from %s', request.path)

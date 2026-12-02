@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.0 — 2026-12-01
+
+- Show D4S feeding history by day or month in the Timeline.
+- Keep bounded service diagnostics across restarts without recording runtime
+  log arguments or exception messages.
+- Update linked K3 consumables from HTTP telemetry and event snapshots.
+- Learn supported settings from redacted proxy traffic without changing the
+  forwarded commands or overwriting newer local settings with cloud snapshots.
+
 ## 2.5.0 — 2026-12-01
 
 - Preserve D4S feeding completion contributions independently of raw event

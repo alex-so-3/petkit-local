@@ -129,6 +129,10 @@ Current panel uses a flat top-level tab bar (`Devices`, `Timeline`, `AI / Pets`,
 - [ ] **Verify D4S scheduled feeding independently of HA:** the server stores and serves schedules, while feeder firmware is expected to execute a loaded schedule on its own clock; physical execution and behavior while the server is offline remain unverified for this installation. Inspect saved schedule, timezone, transport and `dev_feed_get`/device feedback; correlate a supervised scheduled event without the overlapping HA automation and avoid duplicate feeds. Do not equate server save or command queue drain with device acceptance.
 - [ ] **Accessibility and localization:** support keyboard and screen-reader navigation, focus preservation, sufficient contrast, reduced motion and responsive layouts; make labels translatable and consistently formatted for local timezone and units. Test HA ingress and standalone in light/dark modes with realistic empty, error and slow-network states.
 
+## Optional accessory experiment
+
+- [ ] **External feeder food-reserve scale:** a separately built, optional weighing base could estimate the *combined food remaining in hopper(s) and bowl* for a linked feeder. This is a future hardware experiment, not part of the current implementation plan; build and validate a prototype before designing or adding integration. See [the accessory concept](docs/OPTIONAL_FOOD_RESERVE_SCALE.md).
+
 ## Other open upstream work and follow-up
 
 - [x] **Cloud reference comparison:** reviewed [RobertD502/home-assistant-petkit](https://github.com/RobertD502/home-assistant-petkit) and [Jezza34000/py-petkit-api](https://github.com/Jezza34000/py-petkit-api). See the [full inventory and provenance-aware gaps](docs/CLOUD_REFERENCE_INVENTORY.md). Follow-up implementation and model/firmware validation remain open in the relevant roadmap items; cloud fields do not establish locally observable telemetry.

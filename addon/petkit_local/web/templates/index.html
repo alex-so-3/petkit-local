@@ -25,9 +25,29 @@
   <section id="tab-devices" role="tabpanel">
     <div id="devPanels"><div class="empty mut">Loading…</div></div>
   </section>
-  <section id="tab-timeline" role="tabpanel" class="hidden"><div id="timelineView">…</div></section>
+  <section id="tab-timeline" role="tabpanel" class="hidden">
+    <details class="card" id="feedingHistory" data-toggle="feeding-history-open">
+      <summary>Feeding history</summary>
+      <p class="sub">D4S portions from reported completions. History coverage may be incomplete.</p>
+      <div class="row">
+        <label>Feeder <select id="historyDevice"></select></label>
+        <label>From <input id="historyStart" type="date"></label>
+        <label>To <input id="historyEnd" type="date"></label>
+        <label>Group <select id="historyGroup"><option value="day">Day</option><option value="month">Month</option></select></label>
+        <button class="act" data-action="feeding-history-load">Show history</button>
+      </div>
+      <div id="feedingHistoryResult" aria-live="polite"></div>
+    </details>
+    <div id="timelineView">…</div>
+  </section>
   <section id="tab-pets" role="tabpanel" class="hidden"><div id="petsView">…</div></section>
   <section id="tab-log" role="tabpanel" class="hidden">
+    <details class="card" data-toggle="service-diagnostics-open">
+      <summary>Persistent service diagnostics</summary>
+      <p class="sub">Recent service activity survives restarts. Runtime values and exception messages are omitted to avoid recording credentials.</p>
+      <button class="act" data-action="service-diagnostics-load">Refresh</button>
+      <pre id="serviceDiagnostics" aria-live="polite">Open to load.</pre>
+    </details>
     <div class="card">
       <div class="row head">
         <h3>Live traffic</h3>

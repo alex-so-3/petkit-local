@@ -25,6 +25,7 @@ from aiohttp import web
 
 from petkit_local.devices import payloads
 from petkit_local.devices.base import Device
+from petkit_local.devices.ble.k3 import update_linked_k3
 from petkit_local.events.ingest import (
     apply_derived_state, apply_state_snapshot, entity_for_event, from_event_report,
     parse_event_report_form,
@@ -215,6 +216,11 @@ async def handle_event_report(request: web.Request) -> web.Response:
         registry.mark_dirty()
         if not device.state.get("ip") and request.remote:
             device.state["ip"] = request.remote
+
+    k3 = update_linked_k3(request.app.get("ble_registry"), device.petkit_id, state)
+    if k3 is not None and ha_publisher is not None:
+        await ha_publisher.publish_ble_discovery(k3)
+        await ha_publisher.publish_ble_state(k3)
 
     # Applied AFTER the state block, so a derived timestamp is not overwritten
     # by the report the same request carried. Shared with `mqtt/bridge.py`.

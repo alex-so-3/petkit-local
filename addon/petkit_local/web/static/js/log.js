@@ -1,5 +1,27 @@
 import { BASE, api, esc, toast, fmtTs, fmtBytes, copyText } from './core.js';
-import { onAction, onChange, onInput } from './delegate.js';
+import { onAction, onChange, onInput, onToggle } from './delegate.js';
+
+async function loadServiceDiagnostics() {
+  const view = document.getElementById('serviceDiagnostics');
+  view.textContent = 'Loading…';
+  const response = await api('diagnostics');
+  if (response.error) {
+    view.textContent = response.error;
+    return;
+  }
+  view.textContent = response.records.length
+    ? response.records
+        .map(
+          r =>
+            `${new Date(r.ts * 1000).toLocaleString()} ${r.level} ${r.logger}:${r.line} ${r.template || r.function}${r.exception_type ? ' (' + r.exception_type + ')' : ''}`,
+        )
+        .join('\n')
+    : 'No persistent diagnostics recorded yet.';
+}
+onToggle('service-diagnostics-open', el => {
+  if (el.open) loadServiceDiagnostics();
+});
+onAction('service-diagnostics-load', loadServiceDiagnostics);
 
 // ---------------- Live log ----------------
 const LOG = { rows: [] };

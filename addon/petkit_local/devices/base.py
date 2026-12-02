@@ -150,6 +150,9 @@ class Device:
 
     state: dict[str, Any] = field(default_factory=dict)
     config: dict[str, Any] = field(default_factory=dict)
+    #: Live write generations prevent a relayed older cloud write from
+    #: overwriting a newer local update while network publication awaits.
+    setting_revisions: dict[str, int] = field(default_factory=dict, repr=False)
     # Entries are either a command dict or an already-JSON-encoded string
     # (`patchers/common.py` queues the encoded form); the heartbeat handler
     # passes both through unchanged.

@@ -40,6 +40,36 @@ MAX_LOG_LINE_CHARS = 2000
 MAX_LOG_FILES = 200
 
 
+def _read_service_diagnostics(data_dir: str, limit: int) -> list[dict]:
+    """Read the recent bounded, rotated diagnostic records off the event loop."""
+    root = os.path.join(data_dir, 'diagnostics')
+    lines: deque[str] = deque(maxlen=limit)
+    for suffix in ('.4', '.3', '.2', '.1', ''):
+        path = os.path.join(root, 'service.jsonl' + suffix)
+        try:
+            with open(path, encoding='utf-8') as stream:
+                lines.extend(stream)
+        except OSError:
+            continue
+    result = []
+    for line in lines:
+        try:
+            obj = json.loads(line)
+            if isinstance(obj, dict):
+                result.append(obj)
+        except ValueError:
+            continue
+    return result
+
+
+async def api_service_diagnostics(request: web.Request) -> web.Response:
+    """Return recent service diagnostic metadata, excluding runtime values."""
+    data_dir = request.app['cfg'].get('data_dir', '/data')
+    limit = _limit_param(request, 200, MAX_LOG_LINES)
+    records = await asyncio.to_thread(_read_service_diagnostics, data_dir, limit)
+    return web.json_response({'records': records})
+
+
 async def api_events(request: web.Request) -> web.Response:
     """A bare JSON array of the most recent hub events, oldest first.
 

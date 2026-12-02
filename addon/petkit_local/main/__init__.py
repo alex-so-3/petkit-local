@@ -17,6 +17,7 @@ from petkit_local.http.proxy import close_proxy_session
 from petkit_local.main.cli import build_config, parse_args
 from petkit_local.main.lifecycle import cleanup_background, start_background
 from petkit_local.main.wiring import build_services
+from petkit_local.main.diagnostics import PersistentDiagnostics
 
 # Every other module logs under `__name__`; this one is also an entry point, and
 # `python3 -m petkit_local.main` (what the add-on's Dockerfile runs) would make
@@ -41,6 +42,12 @@ def main() -> None:
         format="%(asctime)s [%(name)s] %(levelname)s %(message)s",
         stream=sys.stdout,
     )
+    try:
+        diagnostics = PersistentDiagnostics(config.data_dir)
+        logging.getLogger().addHandler(diagnostics)
+    except OSError:
+        diagnostics = None
+        log.exception("Could not start persistent diagnostics")
 
     if args.ha_addon:
         # After logging is configured, so the one line it writes is visible, and
@@ -64,4 +71,9 @@ def main() -> None:
              "(disabled)" if args.no_ha else "")
     log.info("Registered devices: %d", len(services.registry.all()))
 
-    web.run_app(app, host="0.0.0.0", port=config.http_port, print=None)
+    try:
+        web.run_app(app, host="0.0.0.0", port=config.http_port, print=None)
+    finally:
+        if diagnostics is not None:
+            logging.getLogger().removeHandler(diagnostics)
+            diagnostics.close()

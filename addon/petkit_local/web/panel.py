@@ -60,7 +60,7 @@ from petkit_local.web.api.devices import (
 from petkit_local.web.api.feeding_history import api_feeding_history
 from petkit_local.web.api.logs import (
     api_capture_delete, api_capture_download, api_capture_list, api_capture_read,
-    api_device_log_read, api_device_logs, api_events, api_ws,
+    api_device_log_read, api_device_logs, api_events, api_service_diagnostics, api_ws,
 )
 from petkit_local.web.api.media import api_media_file, api_media_thumb
 from petkit_local.web.api.patchers import api_patcher_apply, api_patcher_status
@@ -248,6 +248,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
 
     # --- live log (ring buffer poll + WebSocket stream) ---
     app.router.add_get("/api/events", api_events)
+    app.router.add_get("/api/diagnostics", api_service_diagnostics)
     app.router.add_get("/api/ws", api_ws)
 
     # --- capture browser ---

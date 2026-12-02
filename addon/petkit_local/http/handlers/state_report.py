@@ -23,6 +23,7 @@ import urllib.parse
 
 from aiohttp import web
 
+from petkit_local.devices.ble.k3 import update_linked_k3
 from petkit_local.devices.state_parsers import (
     apply_consumable_state, normalize_property_params, parse_state_report,
 )
@@ -142,6 +143,12 @@ async def handle_state_report(request: web.Request) -> web.Response:
         device.online = True
         log.info("State report from %s (id=%d): %d state keys", device.device_type, device.petkit_id, len(device.state))
         registry.mark_dirty()
+
+        k3 = update_linked_k3(request.app.get("ble_registry"), device.petkit_id, body)
+        publisher = request.app.get("ha_publisher")
+        if k3 is not None and publisher is not None:
+            await publisher.publish_ble_discovery(k3)
+            await publisher.publish_ble_state(k3)
 
         on_state = request.app.get("on_state_report")
         if on_state:

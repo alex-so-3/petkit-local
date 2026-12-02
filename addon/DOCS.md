@@ -236,3 +236,21 @@ The history is kept in the same persistent SQLite database as device events.
 It survives normal restarts and raw-event retention as long as the `/data`
 volume is preserved. The panel API has the same access controls as the existing
 panel: an exposed standalone panel must be protected by the operator.
+
+### Persistent service diagnostics
+
+The service keeps up to five 2 MiB diagnostic files under
+`/data/diagnostics/service.jsonl` (or the configured standalone data directory).
+The Log tab's **Persistent service diagnostics** section shows recent entries.
+To avoid saving device credentials and other runtime data, the files contain log
+levels, source locations, static message templates and exception class names;
+interpolated values, exception messages and tracebacks are not stored. They are
+therefore less detailed than the current live application log. Raw traffic
+capture remains separate and opt-in.
+
+### Preview feeding history locally
+
+From the `addon` directory, run `.venv/bin/python tools/history_preview.py` and
+open `http://127.0.0.1:18099/`. Open **Timeline → Feeding history**. The preview
+uses synthetic D4S events in a temporary directory, does not connect to a feeder
+or MQTT broker, and deletes its temporary data on exit. Press Ctrl-C to stop it.

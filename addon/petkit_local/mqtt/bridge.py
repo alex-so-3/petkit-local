@@ -34,6 +34,7 @@ from petkit_local.devices import payloads
 from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.devices.state_parsers import apply_consumable_state, normalize_property_params
 from petkit_local.ha.categories import get_setting_fields
+from petkit_local.ha.commands import store_setting
 from petkit_local.events import codes, ingest
 from petkit_local.events.feeding_history import manual_feed_origin
 from petkit_local.events.ingest import (apply_derived_state, apply_state_snapshot,
@@ -558,10 +559,9 @@ class MQTTBridge:
         fields = get_setting_fields(device)
         if not fields:
             return
-        settings = device.config.setdefault("settings", {})
         for k, v in params.items():
             if k in fields:
-                settings[k] = v
+                store_setting(device, k, v)
 
     async def publish_ble_command(self, device: Device, ble: BLEDevice,
                                   cmd: int, payload: bytes) -> bool:

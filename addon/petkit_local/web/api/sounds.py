@@ -23,7 +23,7 @@ from typing import Any
 
 from aiohttp import web
 
-from petkit_local.ha.commands import make_mqtt_property_set, _envelope
+from petkit_local.ha.commands import make_mqtt_property_set, store_setting, _envelope
 from petkit_local.web.api._common import _device_or_404, _deliver, _refuse
 
 log = logging.getLogger(__name__)
@@ -194,7 +194,7 @@ async def api_sounds_select(request: web.Request) -> web.Response:
     except (ValueError, KeyError):
         raise _refuse(web.HTTPBadRequest, "bad sound_id") from None
 
-    d.config.setdefault("settings", {})["selectedSound"] = sound_id
+    store_setting(d, "selectedSound", sound_id)
 
     hub = request.app.get("event_hub")
     bridge = request.app.get("bridge")
