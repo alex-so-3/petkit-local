@@ -415,13 +415,17 @@ FOUNTAIN_W7H_BINARY_SENSORS = [
     # `pk_hmi_get_water_tary_full_sta`. The log line printed one instruction
     # before the write reads "water tary full sta now=%d,read=%d".
     #
+    # No `problem` device class: a full tray is the NORMAL, wanted state (the
+    # owner confirms ON = full = good) — classing it as a problem made HA paint
+    # the healthy state as an alert.
+    #
     # This shipped as "Waste Tank Full" from 1.1.0 on the opposite reading: that
     # a dedicated tray getter and a separate `taryF` error bit meant the tray
     # was already covered elsewhere, so `stg*` had to be the tank. The dedicated
     # getter is what FILLS this field. The whole `stg*` / `wt*` pair is the
     # other way round from what we assumed — see `waste_tank_installed` below.
     EntityDef(component="binary_sensor", key="tray_full", name="Tray Full",
-              value_path="state.stgFullState", device_class="problem",
+              value_path="state.stgFullState",
               icon="mdi:cup-water"),
     # Running states.
     EntityDef(component="binary_sensor", key="heating", name="Heating",
