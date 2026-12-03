@@ -255,7 +255,21 @@ def build_discovery_payload(
         # `unknown` and could not trigger an automation.
         payload.pop("value_template", None)
         payload["state_topic"] = f"petkit-local/{device_id}/event/{entity.unique_id_suffix}"
-        payload["event_types"] = entity.options
+        # HTTP reports use numeric codes whose meaning depends on the device
+        # family. Declare exactly the codes dispatched to this entity, in
+        # addition to the existing MQTT names.
+        from petkit_local.events import codes
+        from petkit_local.events.normalize import entity_for_event
+
+        category = codes.category_of(device_type) or codes.DEFAULT_HTTP_CATEGORY
+        candidates = set(codes.HTTP_CODES_BY_CATEGORY.get(category, {}))
+        if device_type.lower() == "t4":
+            candidates.add(codes.T4_LITTER_CALIBRATION_EVENT)
+        if device_type.lower() == "d4s":
+            candidates.update(codes.D4S_EATING_EVENTS)
+        numeric = sorted((key for key in candidates
+                          if entity_for_event(key, device_type) == entity.key), key=int)
+        payload["event_types"] = list(dict.fromkeys([*entity.options, *numeric]))
 
     elif entity.component == "image":
         # Raw (non-base64) image bytes retained on `image_topic` — no
