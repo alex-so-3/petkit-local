@@ -250,13 +250,14 @@ def test_http_event_types_are_declared_per_device_category():
     for kind in ("t4", "t6", "d4s", "d4sh", "w7h"):
         device = Device(device_type=kind, petkit_id=7, serial_number="SN")
         events = {e.key: p for e, p in _build_all(device) if e.component == "event"}
-        category = codes.category_of(kind) or codes.DEFAULT_HTTP_CATEGORY
-        candidates = set(codes.HTTP_CODES_BY_CATEGORY.get(category, {}))
-        if kind == "t4":
-            candidates.add(codes.T4_LITTER_CALIBRATION_EVENT)
-        if kind == "d4s":
-            candidates.update(codes.D4S_EATING_EVENTS)
+        candidates = {key for key in codes.codes_for(kind) if key.isascii() and key.isdigit()}
         for code in candidates:
             entity = entity_for_event(code, kind)
             if entity in events:
                 assert code in events[entity]["event_types"]
+        for payload in events.values():
+            assert {key for key in payload["event_types"] if key.isascii() and key.isdigit()} <= candidates
+
+    t4 = Device(device_type="t4", petkit_id=7, serial_number="SN")
+    error = next(p for e, p in _build_all(t4) if e.key == "error_event")
+    assert "1" not in error["event_types"] and "2" not in error["event_types"]

@@ -261,12 +261,7 @@ def build_discovery_payload(
         # HTTP reports use numeric codes whose meaning depends on the device
         # family. Declare exactly the codes dispatched to this entity, in
         # addition to the existing MQTT names.
-        category = codes.category_of(device_type) or codes.DEFAULT_HTTP_CATEGORY
-        candidates = set(codes.HTTP_CODES_BY_CATEGORY.get(category, {}))
-        if device_type.lower() == "t4":
-            candidates.add(codes.T4_LITTER_CALIBRATION_EVENT)
-        if device_type.lower() == "d4s":
-            candidates.update(codes.D4S_EATING_EVENTS)
+        candidates = (key for key in codes.codes_for(device_type) if key.isascii() and key.isdigit())
         numeric = sorted((key for key in candidates
                           if entity_for_event(key, device_type) == entity.key), key=int)
         payload["event_types"] = list(dict.fromkeys([*entity.options, *numeric]))
