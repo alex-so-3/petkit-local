@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from petkit_local.events import decode, ingest
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.timeutil import local_day_bounds, parse_date
 
@@ -30,6 +31,13 @@ async def api_history(request: web.Request) -> web.Response:
     rows = await store.query_history(kind, device_id=device, start=start_ts, end=end_ts,
                                      record_type=query.get("type"), limit=limit + 1,
                                      offset=offset)
+    if kind == "events":
+        for row in rows:
+            device_type = row.get("device_type")
+            # HTTP numeric meanings are per category. A legacy row without a
+            # model must not inherit the decoder's litter-box default.
+            row["label"] = (decode.event_label(row.get("event_type"), ingest.content_of_row(row),
+                                               device_type) if device_type else None)
     return web.json_response({"kind": kind, "coverage": "unknown", "items": rows[:limit],
                               "limit": limit, "offset": offset,
                               "next_offset": offset + limit if len(rows) > limit else None})

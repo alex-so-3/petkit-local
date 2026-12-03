@@ -62,6 +62,14 @@ Offset pages may shift as new reports arrive. The endpoints have the same
 access controls as the existing panel API; do not expose that API to an
 untrusted network. The existing `/api/timeline` remains unchanged.
 
+In the Timeline tab, **Device history** browses retained events or readings by
+device, local date range and exact event code or reading type. It pages through
+results independently of the original session view and its media. Selecting
+one device and a date range also displays daily or monthly observed visit and
+cleaning counts; those totals currently use confirmed numeric HTTP report
+definitions, not MQTT semantic names. The view labels estimated readings and
+keeps incomplete coverage visible.
+
 Setup's **Shared event and reading history** age limit is independent of the
 raw Timeline events limit. Its default is 365 days; an empty or zero value
 disables expiry. Existing retention overrides are preserved. D4S feeding
@@ -70,6 +78,17 @@ this new cap. Back up the entire persistent data directory with a consistent
 SQLite backup (including WAL state), and back up separately mounted media and
 face files as applicable. Restore into a separate test environment before
 relying on a backup; this change does not add an automated backup mechanism.
+
+For a stopped installation, back up the complete persistent data directory,
+including `petkit.db`, its `-wal` and `-shm` files if present, device registry,
+settings and pet photos, plus any separately mounted media directory. HA add-on
+users should verify those paths are included in their Supervisor backup;
+standalone users should back up the actual bind mounts or volumes. For a live
+SQLite database, use SQLite's backup API or `.backup` command rather than
+copying only `petkit.db`. Restore to a separate data directory with compatible
+software and confirm devices, history and media before relying on the backup.
+The automated SQLite backup test does not validate a full HA Supervisor or
+container-volume restore.
 
 Status: design and code audit, 2026-12-01; based on PetKit Home 2.4.2. This describes existing behavior separately from work still to implement. It does not claim that a particular installation has retained data: check its actual storage and retention settings. Product direction: local history is a core feature, for both Home Assistant and standalone deployments, and can provide richer statistics without relying on the PetKit cloud.
 

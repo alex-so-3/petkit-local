@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Browse retained device reports, readings and observed summaries from the
+  Timeline with device, date and type filters and pagination.
 - Add observed daily/monthly toilet-visit and cleaning-completion summaries
   with retained-history and pruning bounds; completeness remains unknown.
 - Retain shared device event reports and selected timestamped readings with an
