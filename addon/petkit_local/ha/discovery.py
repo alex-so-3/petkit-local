@@ -18,6 +18,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from petkit_local.events import codes
+from petkit_local.events.normalize import entity_for_event
+
 
 @dataclass
 class EntityDef:
@@ -258,9 +261,6 @@ def build_discovery_payload(
         # HTTP reports use numeric codes whose meaning depends on the device
         # family. Declare exactly the codes dispatched to this entity, in
         # addition to the existing MQTT names.
-        from petkit_local.events import codes
-        from petkit_local.events.normalize import entity_for_event
-
         category = codes.category_of(device_type) or codes.DEFAULT_HTTP_CATEGORY
         candidates = set(codes.HTTP_CODES_BY_CATEGORY.get(category, {}))
         if device_type.lower() == "t4":
