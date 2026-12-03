@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add observed daily/monthly toilet-visit and cleaning-completion summaries
+  with retained-history and pruning bounds; completeness remains unknown.
 - Retain shared device event reports and selected timestamped readings with an
   independently configurable age limit and a filterable, paginated local API.
   Backfill only events still in the database; historical coverage stays unknown.

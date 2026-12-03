@@ -75,6 +75,8 @@ async def test_pet_out_event_is_persisted_to_store():
         assert rows[0]["event_type"] == "pet_out"
         assert rows[0]["related_event"] == "10000001_1785276736"
         assert rows[0]["parent_event"] == "r1"
+        episodes = await store.history_episodes(10, 0, 4102444800)
+        assert len(episodes) == 1 and episodes[0]["kind"] == "toilet_visit"
 
 
 async def test_property_event_is_not_persisted():

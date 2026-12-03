@@ -1,0 +1,141 @@
+"""Contributions count only evidence-backed completed activities."""
+import sqlite3
+import os
+import time
+from datetime import datetime
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from petkit_local.events.store import EventStore
+from petkit_local.utils.timeutil import local_day_bounds
+from petkit_local.web.api.history_summary import api_history_summary
+
+
+def report(uid, event_type, ts, content, kind):
+    return {"device_id": 1, "device_type": "t5", "event_uid": uid,
+            "related_event": uid.rsplit(":", 1)[0], "event_type": event_type,
+            "event_kind": kind, "ts": ts, "source": "http", "content_json": content}
+
+
+async def test_episode_retry_correction_survives_raw_pruning_and_restart(tmp_path):
+    path = tmp_path / "db.sqlite"
+    store = EventStore(path)
+    row = report("visit:10", "10", 1800000000,
+                 {"time_in": 1799999900, "time_out": 1799999920, "pet_weight": 4200},
+                 "toilet_visit")
+    await store.upsert_event(row)
+    await store.upsert_event(row)
+    await store.upsert_event(report("visit:9", "9", 1800000001, {}, "toilet_visit"))
+    await store.upsert_event(report("seen:20", "20", 1800000001,
+                                    {"petEvent": 1, "toiletEvent": 0}, "pet"))
+    await store.upsert_event(report("not-a-visit:10", "10", 1800000001,
+                                    {"toiletEvent": 0}, "toilet_visit"))
+    await store.upsert_event(report("clean:5", "5", 1800000001, {}, "cleaning"))
+    await store.prune_events(1800000010)
+    await store.close()
+    store = EventStore(path)
+    try:
+        await store.upsert_event({**row, "ts": 1800000020,
+                                  "content_json": {"time_in": 1799999900,
+                                                   "time_out": 1799999930, "pet_weight": 4300}})
+        episodes = await store.history_episodes(1, 0, 4102444800)
+        assert len(episodes) == 2
+        visit = next(e for e in episodes if e["kind"] == "toilet_visit")
+        assert (visit["weight"], visit["duration"], visit["time_source"]) == (4300, 30, "device")
+    finally:
+        await store.close()
+
+
+async def test_episode_backfill_uses_history_after_raw_events_were_pruned(tmp_path):
+    path = tmp_path / "old.db"
+    store = EventStore(path)
+    await store.upsert_event(report("visit:10", "10", 1800000000, {}, "toilet_visit"))
+    await store.prune_events(1800000001)
+    await store.close()
+    with sqlite3.connect(path) as db:
+        db.execute("DROP TABLE history_episodes")
+    store = EventStore(path)
+    try:
+        assert await store.backfill_history_episodes(batch_size=1) == 1
+        assert await store.backfill_history_episodes(batch_size=1) == 0
+        assert len(await store.history_episodes(1, 0, 4102444800)) == 1
+    finally:
+        await store.close()
+
+
+async def test_corrected_report_falls_back_to_another_session_report(event_store):
+    first = report("visit:10", "10", 1800000000, {}, "toilet_visit")
+    second = report("visit:pet_out", "pet_out", 1800000010, {}, "toilet_visit")
+    await event_store.upsert_event(first)
+    await event_store.upsert_event(second)
+    await event_store.upsert_event({**second, "ts": 1800000020, "event_kind": "pet",
+                                   "content_json": {"petEvent": 1, "toiletEvent": 0}})
+    episodes = await event_store.history_episodes(1, 0, 4102444800)
+    assert len(episodes) == 1
+    assert episodes[0]["source"] == "http"
+    assert episodes[0]["received_at"] == 1800000000
+
+
+async def test_correction_moves_a_contribution_to_its_reported_period(event_store):
+    earlier = datetime(2026, 11, 29, 12).timestamp()
+    later = datetime(2026, 11, 30, 12).timestamp()
+    row = report("visit:10", "10", later, {"time_in": earlier}, "toilet_visit")
+    await event_store.upsert_event(row)
+    await event_store.upsert_event({**row, "ts": later + 1, "content_json": {"time_in": later}})
+    assert await event_store.history_episodes(1, earlier - 1, later - 1) == []
+    assert len(await event_store.history_episodes(1, later - 1, later + 2)) == 1
+
+
+async def test_summary_filters_local_day_and_reports_unknown_coverage(event_store):
+    timestamp = datetime(2026, 11, 30, 12).timestamp()
+    await event_store.upsert_event(report("visit:10", "10", timestamp, {}, "toilet_visit"))
+    await event_store.upsert_event(report("visit:9", "9", timestamp, {}, "toilet_visit"))
+    await event_store.upsert_event(report("clean:5", "5", timestamp, {}, "cleaning"))
+    app = web.Application()
+    app["event_store"] = event_store
+    app.router.add_get("/api/history-summary", api_history_summary)
+    client = TestClient(TestServer(app))
+    await client.start_server()
+    try:
+        response = await client.get("/api/history-summary", params={"device": "1",
+            "start": "2026-11-30", "end": "2026-11-30", "group": "day"})
+        body = await response.json()
+        assert body["coverage"]["status"] == "unknown"
+        assert body["coverage"]["event_first_received"] == timestamp
+        assert body["periods"] == [{"period": "2026-11-30", "observed_toilet_visits": 1,
+                                    "observed_cleaning_completions": 1, "receipt_time_episodes": 2}]
+        assert (await client.get("/api/history-summary?device=1&start=bad")).status == 400
+    finally:
+        await client.close()
+
+
+async def test_retention_records_known_pruned_observations(event_store):
+    await event_store.upsert_event(report("visit:10", "10", 100, {}, "toilet_visit"))
+    await event_store.record_readings(1, "t5", {"sandPercent": 40}, "http", 120)
+    await event_store.prune_shared_history(200)
+    bounds = await event_store.history_observed_bounds(1)
+    assert bounds["status"] == "unknown"
+    assert bounds["event_first_received"] is None
+    assert bounds["latest_pruned_event"] == 100
+    assert bounds["latest_pruned_reading"] == 120
+
+
+async def test_daily_summary_obeys_dst_boundaries(event_store):
+    original = os.environ.get("TZ")
+    os.environ["TZ"] = "Europe/Warsaw"
+    time.tzset()
+    try:
+        for day, expected_hours in (("2026-03-29", 23), ("2026-10-25", 25)):
+            start, end, _ = local_day_bounds(day)
+            assert end - start == expected_hours * 3600
+            local_noon = datetime.fromisoformat(day + "T12:00:00").timestamp()
+            await event_store.upsert_event(report(f"{day}:10", "10", local_noon, {}, "toilet_visit"))
+            rows = await event_store.history_episodes(1, start, end)
+            assert len(rows) == 1
+    finally:
+        if original is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = original
+        time.tzset()
