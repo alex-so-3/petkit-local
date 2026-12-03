@@ -4,6 +4,7 @@ import os
 import time
 from datetime import datetime
 
+import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -62,6 +63,48 @@ async def test_episode_backfill_uses_history_after_raw_events_were_pruned(tmp_pa
         assert len(await store.history_episodes(1, 0, 4102444800)) == 1
     finally:
         await store.close()
+
+
+async def test_episode_backfill_resumes_after_a_committed_batch(tmp_path):
+    path = tmp_path / "resume.db"
+    store = EventStore(path)
+    for session in ("one", "two", "three"):
+        await store.upsert_event(report(f"{session}:10", "10", 1800000000, {}, "toilet_visit"))
+    await store.close()
+    with sqlite3.connect(path) as db:
+        first_key = db.execute("SELECT key FROM history_events ORDER BY key LIMIT 1").fetchone()[0]
+        db.execute("DELETE FROM history_episodes WHERE source_key != ?", (first_key,))
+        db.execute("INSERT INTO episode_backfills (name, cursor, complete) VALUES (?, ?, 0)",
+                   ("episodes_v1", first_key))
+    store = EventStore(path)
+    try:
+        assert await store.backfill_history_episodes(batch_size=1) == 2
+        assert await store.backfill_history_episodes(batch_size=1) == 0
+        assert len(await store.history_episodes(1, 0, 4102444800)) == 3
+    finally:
+        await store.close()
+
+
+async def test_event_and_episode_rollback_together(event_store):
+    with pytest.raises(RuntimeError):
+        async with event_store.transaction():
+            await event_store.upsert_event(report("visit:10", "10", 1800000000, {}, "toilet_visit"))
+            raise RuntimeError("simulate interrupted write")
+    assert await event_store.all_events() == []
+    assert await event_store.query_history("events") == []
+    assert await event_store.history_episodes(1, 0, 4102444800) == []
+
+
+async def test_same_session_id_is_scoped_by_device_and_activity(event_store):
+    visit = report("shared:10", "10", 1800000000, {}, "toilet_visit")
+    cleaning = report("shared:5", "5", 1800000001, {}, "cleaning")
+    await event_store.upsert_event(visit)
+    await event_store.upsert_event(cleaning)
+    await event_store.upsert_event({**visit, "device_id": 2})
+    first = await event_store.history_episodes(1, 0, 4102444800)
+    second = await event_store.history_episodes(2, 0, 4102444800)
+    assert {row["kind"] for row in first} == {"toilet_visit", "cleaning"}
+    assert len(second) == 1 and second[0]["kind"] == "toilet_visit"
 
 
 async def test_corrected_report_falls_back_to_another_session_report(event_store):
