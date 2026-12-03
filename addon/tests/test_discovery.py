@@ -240,4 +240,24 @@ def test_event_entity_payload_reaches_ha_unwrapped():
     for e, p in events:
         assert "value_template" not in p
         assert p["state_topic"] == f"petkit-local/7/event/{e.unique_id_suffix}"
-        assert p["event_types"] == e.options
+        assert set(e.options) <= set(p["event_types"])
+
+
+def test_http_event_types_are_declared_per_device_category():
+    from petkit_local.events.normalize import entity_for_event
+    from petkit_local.events import codes
+
+    for kind in ("t4", "t6", "d4s", "d4sh", "w7h"):
+        device = Device(device_type=kind, petkit_id=7, serial_number="SN")
+        events = {e.key: p for e, p in _build_all(device) if e.component == "event"}
+        candidates = {key for key in codes.codes_for(kind) if key.isascii() and key.isdigit()}
+        for code in candidates:
+            entity = entity_for_event(code, kind)
+            if entity in events:
+                assert code in events[entity]["event_types"]
+        for payload in events.values():
+            assert {key for key in payload["event_types"] if key.isascii() and key.isdigit()} <= candidates
+
+    t4 = Device(device_type="t4", petkit_id=7, serial_number="SN")
+    error = next(p for e, p in _build_all(t4) if e.key == "error_event")
+    assert "1" not in error["event_types"] and "2" not in error["event_types"]

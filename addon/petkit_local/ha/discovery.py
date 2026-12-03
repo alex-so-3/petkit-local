@@ -18,6 +18,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from petkit_local.events import codes
+from petkit_local.events.normalize import entity_for_event
+
 
 @dataclass
 class EntityDef:
@@ -255,7 +258,13 @@ def build_discovery_payload(
         # `unknown` and could not trigger an automation.
         payload.pop("value_template", None)
         payload["state_topic"] = f"petkit-local/{device_id}/event/{entity.unique_id_suffix}"
-        payload["event_types"] = entity.options
+        # HTTP reports use numeric codes whose meaning depends on the device
+        # family. Declare exactly the codes dispatched to this entity, in
+        # addition to the existing MQTT names.
+        candidates = (key for key in codes.codes_for(device_type) if key.isascii() and key.isdigit())
+        numeric = sorted((key for key in candidates
+                          if entity_for_event(key, device_type) == entity.key), key=int)
+        payload["event_types"] = list(dict.fromkeys([*entity.options, *numeric]))
 
     elif entity.component == "image":
         # Raw (non-base64) image bytes retained on `image_topic` — no
