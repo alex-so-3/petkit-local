@@ -32,6 +32,27 @@ device-provided revision is treated as the latest report received, so an old
 replay cannot always be distinguished from a newer correction. Shared history
 does not yet build general daily/monthly aggregates or prove completeness.
 
+The next history increment projects confirmed, model-specific numeric HTTP
+toilet-visit summaries and cleaning-completion reports into durable episode
+contributions.
+It groups by device, activity and the device's session ID, and retains them
+independently of raw Timeline events under the shared-history age cap. It does
+not treat an appearance or a queued action as a completed activity. Existing
+D4S feeding contributions and `/api/feeding-history` are unchanged. Reports
+without an occurrence time use receipt time and identify that choice; MQTT
+semantic event topics remain in raw history but do not contribute to these
+counts until their meanings are hardware-verified.
+
+`GET /api/history-summary?device=<id>&start=YYYY-MM-DD&end=YYYY-MM-DD&group=day`
+returns observed visit and cleaning counts; `group=month` groups by local
+month. Empty periods are not generated. Counts reflect reports received, not
+proof of all activity. Coverage is always `unknown`, with the first and last
+retained event/reading observations and latest known pruned observations per
+device. These bounds cannot prove continuity, reveal earlier data lost before
+the feature existed, or reconstruct missing device reports. The shared-history
+retention sweep records its pruning evidence transactionally; a late report may
+still predate a known pruned observation.
+
 `GET /api/history/events` and `/api/history/readings` accept `device`, `start`,
 `end` (inclusive local calendar dates, YYYY-MM-DD), `type`, `limit` (1–500),
 and `offset`. Event dates filter receipt time, reading dates filter observation

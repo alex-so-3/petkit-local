@@ -48,12 +48,11 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 
 ### Phase 1 delivery sequence
 
-Status: the foundation is in progress on `feat/shared-device-history`; it has not
-been merged or released. The following PRs are sequential and independently
-reviewable. Existing details and longer-term reporting work remain in the
-sections below.
+Status: the shared-history foundation was merged in PR #16 and has not yet been
+released. The following PRs are sequential and independently reviewable.
+Existing details and longer-term reporting work remain in the sections below.
 
-- [ ] **PR 1 — shared-history foundation:** review and finish the current event
+- [x] **PR 1 — shared-history foundation:** review and finish the current event
   and reading contracts, device-scoped identity, durable SQLite history,
   retained-event backfill, independent retention and filterable API. Verify
   migration, interrupted backfill, restart, duplicate and corrected reports,
@@ -65,7 +64,10 @@ sections below.
   arrivals, corrections and source pruning without inflating totals. Track
   known collection, backfill, outage and retention boundaries, leaving
   completeness unknown when it cannot be proved. Preserve local-day/DST
-  behavior and existing feeding summaries. Depend on PR 1.
+  behavior and existing feeding summaries. Depend on PR 1. Initial work on
+  `feat/history-episodes-coverage` covers confirmed toilet summaries and
+  cleaning completions, retained-observation bounds and known pruning; outage
+  intervals and broader evidence-backed event coverage remain open.
 - [ ] **PR 3 — Timeline and acceptance:** show retained shared events and
   supported readings in the existing Timeline with device, date and type
   filtering and pagination; keep existing APIs compatible. Complete upgrade,

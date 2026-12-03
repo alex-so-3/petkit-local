@@ -33,10 +33,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from petkit_local.events import codes
+from petkit_local.events.episodes import episode_from_report
 from petkit_local.events.feeding_history import episode_key, feeding_episode
 from petkit_local.events.history import DeviceIdentity, event_key, readings_from_state
-from petkit_local.events.models import (Base, BlockedAttempt, Event, FeedingEpisode, HistoryEvent,
-                                        HistoryMigration, HistoryReading, Media, Pet, PetFace)
+from petkit_local.events.models import (Base, BlockedAttempt, EpisodeBackfill, Event, FeedingEpisode,
+                                        HistoryCoverage, HistoryEpisode, HistoryEvent, HistoryMigration,
+                                        HistoryReading, Media, Pet, PetFace)
 from petkit_local.utils.timeutil import local_day_start
 
 log = logging.getLogger(__name__)
@@ -337,10 +339,87 @@ class EventStore:
                   "time_source": "receipt", "source": event.source, "pet_ref": event.pet_ref,
                   "pet_id": event.pet_id, "content_json": event.content_json}
         if entry is None:
-            session.add(HistoryEvent(key=key, **values))
+            entry = HistoryEvent(key=key, **values)
+            session.add(entry)
         elif values["received_at"] >= entry.received_at:
             for name, value in values.items():
                 setattr(entry, name, value)
+        await EventStore._save_history_episode(session, entry)
+
+    @staticmethod
+    async def _save_history_episode(session: AsyncSession, report: HistoryEvent) -> None:
+        """Keep the contribution in the same transaction as its report."""
+        values = episode_from_report(report.as_dict())
+        prior = await session.scalar(select(HistoryEpisode).where(
+            HistoryEpisode.source_key == report.key))
+        if prior is not None and (values is None or prior.key != values["key"]):
+            old_key, old_session, old_device = prior.key, prior.related_event, prior.device_id
+            await session.delete(prior)
+            await session.flush()
+            if old_session:
+                candidates = await session.scalars(select(HistoryEvent).where(
+                    HistoryEvent.device_id == old_device, HistoryEvent.related_event == old_session,
+                    HistoryEvent.key != report.key))
+                alternatives = [episode_from_report(row.as_dict()) for row in candidates]
+                alternatives = [item for item in alternatives if item and item["key"] == old_key]
+                if alternatives:
+                    session.add(HistoryEpisode(**max(alternatives, key=lambda x: x["received_at"])))
+                    await session.flush()
+        if values is None:
+            return
+        entry = await session.get(HistoryEpisode, values["key"])
+        if entry is None:
+            session.add(HistoryEpisode(**values))
+        elif values["received_at"] >= entry.received_at:
+            for name, value in values.items():
+                setattr(entry, name, value)
+
+    async def backfill_history_episodes(self, batch_size: int = 500) -> int:
+        """Project retained history in restartable transactions."""
+        name, processed = "episodes_v1", 0
+        while True:
+            async with self._write() as session:
+                progress = await session.get(EpisodeBackfill, name)
+                if progress is None:
+                    progress = EpisodeBackfill(name=name, cursor="", complete=0)
+                    session.add(progress)
+                    await session.flush()
+                if progress.complete:
+                    return processed
+                rows = list(await session.scalars(select(HistoryEvent).where(
+                    HistoryEvent.key > progress.cursor).order_by(HistoryEvent.key).limit(batch_size)))
+                for row in rows:
+                    await self._save_history_episode(session, row)
+                if rows:
+                    progress.cursor = rows[-1].key
+                    processed += len(rows)
+                if len(rows) < batch_size:
+                    progress.complete = 1
+            if len(rows) < batch_size:
+                return processed
+
+    async def history_episodes(self, device_id: int, start: float,
+                               end: float) -> list[dict[str, Any]]:
+        """Read durable episode contributions within an epoch interval."""
+        async with self._read() as session:
+            rows = await session.scalars(select(HistoryEpisode).where(
+                HistoryEpisode.device_id == device_id, HistoryEpisode.occurred_at >= start,
+                HistoryEpisode.occurred_at < end).order_by(HistoryEpisode.occurred_at))
+            return [row.as_dict() for row in rows]
+
+    async def history_observed_bounds(self, device_id: int) -> dict[str, Any]:
+        """Return retained receipt bounds, without asserting complete coverage."""
+        async with self._read() as session:
+            events = (await session.execute(select(func.min(HistoryEvent.received_at),
+                func.max(HistoryEvent.received_at)).where(HistoryEvent.device_id == device_id))).one()
+            readings = (await session.execute(select(func.min(HistoryReading.observed_at),
+                func.max(HistoryReading.observed_at)).where(HistoryReading.device_id == device_id))).one()
+            coverage = await session.get(HistoryCoverage, device_id)
+        return {"status": "unknown", "event_first_received": events[0],
+                "event_last_received": events[1], "reading_first_observed": readings[0],
+                "reading_last_observed": readings[1],
+                "latest_pruned_event": coverage.latest_pruned_event if coverage else None,
+                "latest_pruned_reading": coverage.latest_pruned_reading if coverage else None}
 
     async def backfill_shared_history(self, batch_size: int = 500) -> int:
         """Project retained reports in committed, resumable batches."""
@@ -412,10 +491,24 @@ class EventStore:
     async def prune_shared_history(self, before_ts: float) -> dict[str, int]:
         """Apply the independent history cap to both streams in one transaction."""
         async with self._write() as session:
+            for model, timestamp, field in ((HistoryEvent, HistoryEvent.received_at, "latest_pruned_event"),
+                                             (HistoryReading, HistoryReading.observed_at, "latest_pruned_reading")):
+                bounds = await session.execute(select(model.device_id, func.max(timestamp)).where(
+                    timestamp < before_ts).group_by(model.device_id))
+                for device_id, last_removed in bounds:
+                    coverage = await session.get(HistoryCoverage, device_id)
+                    if coverage is None:
+                        coverage = HistoryCoverage(device_id=device_id)
+                        session.add(coverage)
+                        await session.flush()
+                    old = getattr(coverage, field)
+                    setattr(coverage, field, max(old, last_removed) if old is not None else last_removed)
             events = await session.execute(delete(HistoryEvent).where(
                 HistoryEvent.received_at < before_ts), execution_options=_NO_SYNC)
             readings = await session.execute(delete(HistoryReading).where(
                 HistoryReading.observed_at < before_ts), execution_options=_NO_SYNC)
+            await session.execute(delete(HistoryEpisode).where(
+                HistoryEpisode.received_at < before_ts), execution_options=_NO_SYNC)
             return {"events": events.rowcount, "readings": readings.rowcount}
 
     @staticmethod
@@ -1030,6 +1123,9 @@ class EventStore:
                 execution_options=_NO_SYNC)
             await session.execute(
                 update(HistoryEvent).where(HistoryEvent.pet_ref == pet_ref).values(pet_id=pet_id),
+                execution_options=_NO_SYNC)
+            await session.execute(
+                update(HistoryEpisode).where(HistoryEpisode.pet_ref == pet_ref).values(pet_id=pet_id),
                 execution_options=_NO_SYNC)
             return int(result.rowcount or 0)
 

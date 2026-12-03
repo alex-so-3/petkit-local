@@ -80,6 +80,8 @@ async def test_event_report_persists_event_and_returns_success():
             assert len(rows) == 1
             assert rows[0]["event_type"] == "10"
             assert rows[0]["related_event"] == "e1"
+            episodes = await store.history_episodes(100, 0, 4102444800)
+            assert len(episodes) == 1 and episodes[0]["kind"] == "toilet_visit"
 
             events = hub.recent(10)
             assert any(e["kind"] == "event" for e in events)

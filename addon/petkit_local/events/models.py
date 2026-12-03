@@ -143,6 +143,46 @@ class HistoryReading(Base):
     provenance: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class HistoryCoverage(Base):
+    """Known retention boundaries; these do not prove continuous collection."""
+
+    __tablename__ = "history_coverage"
+    device_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    latest_pruned_event: Mapped[float | None] = mapped_column(REAL)
+    latest_pruned_reading: Mapped[float | None] = mapped_column(REAL)
+
+
+class HistoryEpisode(Base):
+    """One evidence-backed contribution, independent of raw event retention."""
+
+    __tablename__ = "history_episodes"
+    __table_args__ = (Index("idx_history_episodes_device_time", "device_id", "occurred_at"),)
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    source_key: Mapped[str] = mapped_column(Text, nullable=False)
+    device_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    device_type: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    related_event: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    received_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    time_source: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(Text)
+    pet_ref: Mapped[int | None] = mapped_column(Integer)
+    pet_id: Mapped[int | None] = mapped_column(Integer)
+    weight: Mapped[float | None] = mapped_column(REAL)
+    duration: Mapped[float | None] = mapped_column(REAL)
+
+
+class EpisodeBackfill(Base):
+    """Committed cursor into the retained history ledger."""
+
+    __tablename__ = "episode_backfills"
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    cursor: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    complete: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class FeedingEpisode(Base):
     """Durable contribution from one D4S feeding completion."""
 
