@@ -17,7 +17,13 @@ def episode_from_report(row: dict[str, Any]) -> dict[str, Any] | None:
     device_type = row.get("device_type")
     if not device_type:
         return None
-    code = codes.codes_for(device_type).get(str(row.get("event_type") or ""))
+    # MQTT semantic topic names remain hardware-unverified even though some
+    # shared table entries carry the default CONFIRMED grade. Only numeric HTTP
+    # reports have the evidence needed for durable counts at present.
+    event_type = str(row.get("event_type") or "")
+    if row.get("source") != "http" or not event_type.isascii() or not event_type.isdigit():
+        return None
+    code = codes.codes_for(device_type).get(event_type)
     if code is None or code.grade != codes.CONFIRMED:
         return None
     kind = row.get("event_kind")

@@ -107,9 +107,10 @@ async def test_same_session_id_is_scoped_by_device_and_activity(event_store):
     assert len(second) == 1 and second[0]["kind"] == "toilet_visit"
 
 
-async def test_corrected_report_falls_back_to_another_session_report(event_store):
+async def test_unverified_semantic_report_does_not_replace_http_contribution(event_store):
     first = report("visit:10", "10", 1800000000, {}, "toilet_visit")
-    second = report("visit:pet_out", "pet_out", 1800000010, {}, "toilet_visit")
+    second = {**report("visit:pet_out", "pet_out", 1800000010, {}, "toilet_visit"),
+              "source": "mqtt"}
     await event_store.upsert_event(first)
     await event_store.upsert_event(second)
     await event_store.upsert_event({**second, "ts": 1800000020, "event_kind": "pet",
@@ -118,6 +119,22 @@ async def test_corrected_report_falls_back_to_another_session_report(event_store
     assert len(episodes) == 1
     assert episodes[0]["source"] == "http"
     assert episodes[0]["received_at"] == 1800000000
+
+
+async def test_mqtt_semantic_events_remain_in_history_but_do_not_create_counts(event_store):
+    for event_type, kind in (("pet_out", "toilet_visit"), ("clean_over", "cleaning")):
+        await event_store.upsert_event({**report(f"episode:{event_type}", event_type,
+            1800000000, {}, kind), "source": "mqtt"})
+    assert len(await event_store.query_history("events")) == 2
+    assert await event_store.history_episodes(1, 0, 4102444800) == []
+
+
+@pytest.mark.parametrize("event_type,source", [("10", "mqtt"), ("pet_out", "http"), ("10", None)])
+async def test_unverified_transport_and_event_names_are_not_counted(event_store, event_type, source):
+    await event_store.upsert_event({**report(f"episode:{event_type}", event_type,
+        1800000000, {}, "toilet_visit"), "source": source})
+    assert len(await event_store.query_history("events")) == 1
+    assert await event_store.history_episodes(1, 0, 4102444800) == []
 
 
 async def test_correction_moves_a_contribution_to_its_reported_period(event_store):
