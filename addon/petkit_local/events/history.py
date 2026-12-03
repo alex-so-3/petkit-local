@@ -60,10 +60,6 @@ async def record_report_readings(store: Any, device: Any, state: dict, source: s
     if store is None:
         return
     try:
-        values = dict(state)
-        for key in ("sprayLeftDays", "deodorantLeftDays"):
-            if key in device.state:
-                values[key] = device.state[key]
-        await store.record_readings(device.petkit_id, device.device_type, values, source)
+        await store.record_readings(device.petkit_id, device.device_type, state, source)
     except Exception:
         log.exception("Could not record device readings for %s", device.petkit_id)

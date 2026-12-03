@@ -6,7 +6,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.history import readings_from_state
+from petkit_local.events.history import readings_from_state, record_report_readings
 from petkit_local.events.models import HistoryEvent, HistoryReading
 from petkit_local.events.store import EventStore
 from petkit_local.http.server import create_app
@@ -46,6 +46,15 @@ async def test_readings_record_changes_not_absent_or_invalid_values(event_store)
         rows = list(await session.scalars(select(HistoryReading).order_by(HistoryReading.id)))
         assert [(r.value, r.source, r.unit) for r in rows] == [(40, "http", "%"), (0, "mqtt", "%")]
     assert readings_from_state({"sandPercent": None, "totalTime": float("nan")}) == []
+
+
+async def test_absent_countdowns_do_not_sample_merged_device_state(event_store):
+    registry = DeviceRegistry()
+    device = registry.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
+    device.state.update({"sprayLeftDays": 10, "deodorantLeftDays": 20})
+    await record_report_readings(event_store, device, {"sandPercent": 40}, "mqtt")
+    readings = await event_store.query_history("readings", device_id=1)
+    assert [reading["reading_type"] for reading in readings] == ["litter.level"]
 
 
 async def test_upgrade_backfills_retained_rows_once(tmp_path):
