@@ -26,6 +26,25 @@
     <div id="devPanels"><div class="empty mut">Loading…</div></div>
   </section>
   <section id="tab-timeline" role="tabpanel" class="hidden">
+    <details class="card" id="deviceHistory" data-toggle="device-history-open">
+      <summary>Device history</summary>
+      <p class="sub">Retained reports and readings. Coverage may be incomplete; event dates show when reports arrived.</p>
+      <div class="row">
+        <label>Device <select id="deviceHistoryDevice"><option value="">All devices</option></select></label>
+        <label>From <input id="deviceHistoryStart" type="date"></label>
+        <label>To <input id="deviceHistoryEnd" type="date"></label>
+        <label>Records <select id="deviceHistoryKind"><option value="events">Events</option><option value="readings">Readings</option></select></label>
+        <label>Type <input id="deviceHistoryType" placeholder="Exact code or reading type"></label>
+        <label>Summary <select id="deviceHistoryGroup"><option value="day">Day</option><option value="month">Month</option></select></label>
+        <button class="act" data-action="device-history-load">Show history</button>
+      </div>
+      <div id="deviceHistorySummary" aria-live="polite" style="overflow-x:auto"></div>
+      <div id="deviceHistoryResult" aria-live="polite" style="overflow-x:auto"></div>
+      <div class="row">
+        <button class="act" data-action="device-history-prev" id="deviceHistoryPrev" disabled>Previous</button>
+        <button class="act" data-action="device-history-next" id="deviceHistoryNext" disabled>Next</button>
+      </div>
+    </details>
     <details class="card" id="feedingHistory" data-toggle="feeding-history-open">
       <summary>Feeding history</summary>
       <p class="sub">D4S portions from reported completions. History coverage may be incomplete.</p>

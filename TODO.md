@@ -48,8 +48,9 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 
 ### Phase 1 delivery sequence
 
-Status: the shared-history foundation was merged in PR #16 and has not yet been
-released. The following PRs are sequential and independently reviewable.
+Status: the shared-history foundation and episode increment were merged in PRs
+#16 and #17 and have not yet been released. The following PRs are sequential
+and independently reviewable.
 Existing details and longer-term reporting work remain in the sections below.
 
 - [x] **PR 1 — shared-history foundation:** review and finish the current event
@@ -59,27 +60,28 @@ Existing details and longer-term reporting work remain in the sections below.
   pruning, HTTP/MQTT paths, existing D4S summaries and stable HA identifiers.
   Document unknown occurrence times, coverage and hardware status. This PR is
   a foundation, not a claim that Phase 1 is complete.
-- [ ] **PR 2 — episodes, projections and coverage:** create evidence-based
-  episode contributions and daily/monthly reports; handle duplicates, late
-  arrivals, corrections and source pruning without inflating totals. Track
-  known collection, backfill, outage and retention boundaries, leaving
-  completeness unknown when it cannot be proved. Preserve local-day/DST
-  behavior and existing feeding summaries. Depend on PR 1. Initial work on
-  `feat/history-episodes-coverage` covers confirmed toilet summaries and
-  cleaning completions, retained-observation bounds and known pruning; outage
-  intervals and broader evidence-backed event coverage remain open.
+- [x] **PR 2 — initial episodes and coverage:** PR #17 adds confirmed numeric
+  HTTP toilet and cleaning contributions, daily/monthly observed summaries,
+  retained-observation bounds and known pruning. It preserves existing feeding
+  summaries and local-day/DST handling. Outage intervals, additional correction
+  scenarios and broader evidence-backed event coverage remain open below.
 - [ ] **PR 3 — Timeline and acceptance:** show retained shared events and
   supported readings in the existing Timeline with device, date and type
   filtering and pagination; keep existing APIs compatible. Complete upgrade,
   backup/restore, large-database, retention, restart and HTTP/MQTT regression
   checks, update documentation, and record physical-hardware validation or
-  clearly mark it unverified. Depend on PRs 1 and 2.
+  clearly mark it unverified. Depend on PRs 1 and 2. Initial work on
+  `feat/history-timeline-acceptance` adds the retained-history browser and
+  SQLite backup/restore coverage; physical-device feedback and full deployment
+  restore checks remain open and are not represented as hardware-verified.
 
 Do not infer missing activity, unsupported readings or completion of queued
 commands. The Phase 1 gate is reached only after the applicable acceptance
 criteria in the OpenPaw brief are satisfied or limitations are explicitly
-recorded; merging a foundation PR does not close the milestone. Release is a
-separate step requiring approval.
+recorded; merging a foundation PR does not close the milestone. Unavailable
+physical devices do not block release, but their behavior remains unverified
+until user feedback supplies evidence. Release is a separate step requiring
+approval.
 
 - [ ] **Storage health and backups:** validate actual HAOS and standalone mounts, existing retention overrides and restart/upgrade/restore behavior. Document paths and safe SQLite backups; surface write failures, free space and retention. The event database, captures and telemetry checkpoint already live under `/data`, but the live activity ring is volatile and application stdout retention is deployment-dependent. See [audit](docs/PERSISTENT_HISTORY.md).
 - [ ] **Durable historical projections:** preserve per-episode contributions and daily/monthly aggregates independently of raw event retention. Backfill retained events, handle late reports, duplicate retries, corrections, local-day/DST boundaries and restart transactionally; mark periods incomplete when history is missing. Preserve existing database, registry and user retention settings.
