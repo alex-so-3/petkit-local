@@ -37,6 +37,8 @@ DEFAULT_RETENTION = {
     # Stool-health-analysis photos (HEALTH_PRED).
     "healthPic": {"max_mb": 256, "max_days": 90},
     "events": {"max_days": 180},
+    # Independent from raw reports; 0/None disables expiry like other caps.
+    "history": {"max_days": 365},
     # Proxy mode's record of what the real cloud tried (events/models.py::
     # BlockedAttempt). Longer than events and with no size cap because the
     # table is tiny by construction — only blocked attempts land in it, never
@@ -347,6 +349,12 @@ async def sweep_all(store: EventStore, config: RetentionConfig,
     events_max_age = config.max_age_sec("events")
     removed_events = await store.prune_events(now - events_max_age) if events_max_age else 0
     summary["events"] = {"removed": removed_events}
+
+    history_max_age = config.max_age_sec("history")
+    summary["history"] = (await store.prune_shared_history(now - history_max_age)
+                          if history_max_age else {"events": 0, "readings": 0})
+    summary["history"]["removed"] = (summary["history"]["events"] +
+                                     summary["history"]["readings"])
 
     blocked_max_age = config.max_age_sec("blocked")
     removed_blocked = (await store.prune_blocked_attempts(now - blocked_max_age)

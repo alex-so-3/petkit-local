@@ -125,7 +125,7 @@ def test_every_retention_category_is_editable_from_the_panel():
 
     # `events` and `blocked` are age-only, so they get their own hardcoded rows
     # rather than RETENTION_LABELS entries (which also carry a size cap).
-    age_only = {"events", "blocked"}
+    age_only = {"events", "blocked", "history"}
     for c in age_only:
         assert f"ret_{c}_days" in text, f"{c} has no age input in the panel"
     expected = {c for c in DEFAULT_RETENTION if c not in NOT_IN_PANEL and c not in age_only}

@@ -17,6 +17,19 @@ async def test_upsert_event_dedups_by_event_uid(event_store: EventStore):
     assert ev["ts"] == 101.0
 
 
+async def test_event_ids_are_scoped_to_the_reporting_device(event_store: EventStore):
+    first = await event_store.upsert_event(
+        {"event_uid": "same:2", "device_id": 1, "event_type": "2", "ts": 1.0})
+    second = await event_store.upsert_event(
+        {"event_uid": "same:2", "device_id": 2, "event_type": "2", "ts": 2.0})
+    retry = await event_store.upsert_event(
+        {"event_uid": "same:2", "device_id": 2, "event_type": "2", "ts": 3.0})
+
+    assert first != second == retry
+    assert (await event_store.get_event(first))["ts"] == 1.0
+    assert (await event_store.get_event(second))["ts"] == 3.0
+
+
 async def test_upsert_event_without_uid_always_inserts(event_store: EventStore):
     id1 = await event_store.upsert_event({"device_id": 1, "event_type": "move_detect", "ts": 1.0})
     id2 = await event_store.upsert_event({"device_id": 1, "event_type": "move_detect", "ts": 2.0})

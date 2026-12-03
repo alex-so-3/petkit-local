@@ -100,6 +100,49 @@ class Event(Base):
     created_at: Mapped[float] = mapped_column(REAL, nullable=False)
 
 
+class HistoryEvent(Base):
+    """Retained report independent of the raw timeline's retention policy."""
+
+    __tablename__ = "history_events"
+    __table_args__ = (Index("idx_history_events_device_time", "device_id", "received_at"),)
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    manufacturer: Mapped[str] = mapped_column(Text, nullable=False)
+    native_id: Mapped[str] = mapped_column(Text, nullable=False)
+    device_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    device_type: Mapped[str | None] = mapped_column(Text)
+    event_uid: Mapped[str | None] = mapped_column(Text)
+    related_event: Mapped[str | None] = mapped_column(Text)
+    event_type: Mapped[str | None] = mapped_column(Text)
+    event_kind: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[float | None] = mapped_column(REAL)
+    received_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    time_source: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(Text)
+    pet_ref: Mapped[int | None] = mapped_column(Integer)
+    pet_id: Mapped[int | None] = mapped_column(Integer)
+    content_json: Mapped[str | None] = mapped_column(Text)
+
+
+class HistoryReading(Base):
+    """A timestamped numeric device reading, with explicit provenance."""
+
+    __tablename__ = "history_readings"
+    __table_args__ = (Index("idx_history_readings_device_time", "device_id", "observed_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=True)
+    manufacturer: Mapped[str] = mapped_column(Text, nullable=False)
+    native_id: Mapped[str] = mapped_column(Text, nullable=False)
+    device_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    device_type: Mapped[str | None] = mapped_column(Text)
+    reading_type: Mapped[str] = mapped_column(Text, nullable=False)
+    observed_at: Mapped[float] = mapped_column(REAL, nullable=False)
+    value: Mapped[float] = mapped_column(REAL, nullable=False)
+    unit: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    provenance: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class FeedingEpisode(Base):
     """Durable contribution from one D4S feeding completion."""
 

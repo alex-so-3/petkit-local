@@ -34,8 +34,9 @@ from sqlalchemy.ext.asyncio import (
 
 from petkit_local.events import codes
 from petkit_local.events.feeding_history import episode_key, feeding_episode
-from petkit_local.events.models import (Base, BlockedAttempt, Event, FeedingEpisode,
-                                        HistoryMigration, Media, Pet, PetFace)
+from petkit_local.events.history import DeviceIdentity, event_key, readings_from_state
+from petkit_local.events.models import (Base, BlockedAttempt, Event, FeedingEpisode, HistoryEvent,
+                                        HistoryMigration, HistoryReading, Media, Pet, PetFace)
 from petkit_local.utils.timeutil import local_day_start
 
 log = logging.getLogger(__name__)
@@ -289,8 +290,10 @@ class EventStore:
     # --- events -------------------------------------------------------
 
     async def upsert_event(self, row: dict[str, Any]) -> int:
-        """Insert an event, or update it in place if `event_uid` already
-        exists (a device retrying the same dev_event_report/MQTT event)."""
+        """Insert an event, or update a retry from the same device in place.
+
+        Event IDs originate on the device and are not globally unique.
+        """
         data = _accepted(row, _EVENT_COLUMNS)
         for json_key in ("content_json", "state_json"):
             if json_key in data and not isinstance(data[json_key], str):
@@ -300,20 +303,120 @@ class EventStore:
             existing = None
             if data.get("event_uid"):
                 existing = await session.scalar(
-                    select(Event).where(Event.event_uid == data["event_uid"]))
+                    select(Event).where(Event.device_id == data["device_id"],
+                                        Event.event_uid == data["event_uid"]))
             if existing is not None:
                 for key, value in data.items():
                     setattr(existing, key, value)
                 await session.flush()
                 await self._save_feeding_episode(session, existing,
                                                  origin=row.get("_feeding_origin"))
+                await self._save_history_event(session, existing)
                 return existing.id
 
             obj = Event(created_at=_created_at(row), **data)
             session.add(obj)
             await session.flush()
             await self._save_feeding_episode(session, obj, origin=row.get("_feeding_origin"))
+            await self._save_history_event(session, obj)
             return obj.id
+
+    @staticmethod
+    async def _save_history_event(session: AsyncSession, event: Event) -> None:
+        identity = DeviceIdentity("petkit", str(event.device_id))
+        key = event_key(identity, event.event_uid, event.id)
+        entry = await session.get(HistoryEvent, key)
+        # Current PetKit normalizers stamp ts on receipt; they do not establish
+        # an occurrence timestamp. Do not silently relabel receipt as occurrence.
+        values = {"manufacturer": identity.manufacturer, "native_id": identity.native_id,
+                  "device_id": event.device_id,
+                  "device_type": event.device_type, "event_uid": event.event_uid,
+                  "related_event": event.related_event, "event_type": event.event_type,
+                  "event_kind": event.event_kind, "occurred_at": None,
+                  "received_at": event.ts if event.ts is not None else event.created_at,
+                  "time_source": "receipt", "source": event.source, "pet_ref": event.pet_ref,
+                  "pet_id": event.pet_id, "content_json": event.content_json}
+        if entry is None:
+            session.add(HistoryEvent(key=key, **values))
+        elif values["received_at"] >= entry.received_at:
+            for name, value in values.items():
+                setattr(entry, name, value)
+
+    async def backfill_shared_history(self, batch_size: int = 500) -> int:
+        """Project retained reports in committed, resumable batches."""
+        name = "shared_history_events_v1"
+        processed = 0
+        while True:
+            async with self._write() as session:
+                progress = await session.get(HistoryMigration, name)
+                if progress is None:
+                    progress = HistoryMigration(name=name, cursor=0, complete=0)
+                    session.add(progress)
+                    await session.flush()
+                if progress.complete:
+                    return processed
+                rows = list(await session.scalars(select(Event).where(
+                    Event.id > progress.cursor).order_by(Event.id).limit(batch_size)))
+                for row in rows:
+                    await self._save_history_event(session, row)
+                if rows:
+                    progress.cursor = rows[-1].id
+                    processed += len(rows)
+                if len(rows) < batch_size:
+                    progress.complete = 1
+            if len(rows) < batch_size:
+                return processed
+
+    async def record_readings(self, device_id: int, device_type: str, state: dict,
+                              source: str, observed_at: float | None = None) -> None:
+        """Sample changes in values actually present in a fresh report."""
+        readings = readings_from_state(state)
+        if not readings:
+            return
+        timestamp = time.time() if observed_at is None else observed_at
+        async with self._write() as session:
+            for kind, value, unit, provenance in readings:
+                previous = await session.scalar(select(HistoryReading).where(
+                    HistoryReading.manufacturer == "petkit", HistoryReading.device_id == device_id,
+                    HistoryReading.reading_type == kind).order_by(
+                        HistoryReading.observed_at.desc(), HistoryReading.id.desc()).limit(1))
+                if (previous is not None and previous.value == value and
+                        timestamp - previous.observed_at < 86400):
+                    continue
+                session.add(HistoryReading(manufacturer="petkit", native_id=str(device_id), device_id=device_id,
+                    device_type=device_type, reading_type=kind, observed_at=timestamp,
+                    value=value, unit=unit, source=source, provenance=provenance))
+
+    async def query_history(self, kind: str, *, device_id: int | None = None,
+                            start: float | None = None, end: float | None = None,
+                            record_type: str | None = None, limit: int = 100,
+                            offset: int = 0) -> list[dict[str, Any]]:
+        """Page one history stream by receipt/observation time, newest first."""
+        model = HistoryEvent if kind == "events" else HistoryReading
+        timestamp = HistoryEvent.received_at if kind == "events" else HistoryReading.observed_at
+        type_column = HistoryEvent.event_type if kind == "events" else HistoryReading.reading_type
+        stmt = select(model)
+        if device_id is not None:
+            stmt = stmt.where(model.device_id == device_id)
+        if start is not None:
+            stmt = stmt.where(timestamp >= start)
+        if end is not None:
+            stmt = stmt.where(timestamp < end)
+        if record_type:
+            stmt = stmt.where(type_column == record_type)
+        tie = HistoryEvent.key if kind == "events" else HistoryReading.id
+        stmt = stmt.order_by(timestamp.desc(), tie.desc()).offset(offset).limit(limit)
+        async with self._read() as session:
+            return [row.as_dict() for row in await session.scalars(stmt)]
+
+    async def prune_shared_history(self, before_ts: float) -> dict[str, int]:
+        """Apply the independent history cap to both streams in one transaction."""
+        async with self._write() as session:
+            events = await session.execute(delete(HistoryEvent).where(
+                HistoryEvent.received_at < before_ts), execution_options=_NO_SYNC)
+            readings = await session.execute(delete(HistoryReading).where(
+                HistoryReading.observed_at < before_ts), execution_options=_NO_SYNC)
+            return {"events": events.rowcount, "readings": readings.rowcount}
 
     @staticmethod
     def _merge_feeding(existing: FeedingEpisode, values: dict[str, Any]) -> None:
@@ -431,6 +534,9 @@ class EventStore:
             await session.execute(
                 update(Event).where(Event.id == event_id).values(**data),
                 execution_options=_NO_SYNC)
+            event = await session.get(Event, event_id)
+            if event is not None:
+                await self._save_history_event(session, event)
         return True
 
     async def event_by_related(self, related_event: str) -> dict[str, Any] | None:
@@ -921,6 +1027,9 @@ class EventStore:
         async with self._write() as session:
             result = await session.execute(
                 update(Event).where(Event.pet_ref == pet_ref).values(pet_id=pet_id),
+                execution_options=_NO_SYNC)
+            await session.execute(
+                update(HistoryEvent).where(HistoryEvent.pet_ref == pet_ref).values(pet_id=pet_id),
                 execution_options=_NO_SYNC)
             return int(result.rowcount or 0)
 
