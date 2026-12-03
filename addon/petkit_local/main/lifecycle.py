@@ -111,6 +111,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
     await backfill_event_rows(event_store)
     # Preserve retained D4S completions before the retention sweeper starts.
     await event_store.backfill_feeding_history()
+    # Copy only reports still present before the raw-event retention sweep.
+    await event_store.backfill_shared_history()
 
     # Both registries are constructed before the loop exists (nothing is
     # started in their constructors); this hands them the running loop so

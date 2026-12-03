@@ -32,14 +32,16 @@ from typing import TYPE_CHECKING, Any, AsyncIterable
 
 from petkit_local.devices import payloads
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.devices.state_parsers import apply_consumable_state, normalize_property_params
+from petkit_local.devices.state_parsers import (apply_consumable_state, normalize_property_params,
+                                                parse_state_report)
 from petkit_local.ha.categories import get_setting_fields
 from petkit_local.ha.commands import store_setting
 from petkit_local.events import codes, ingest
+from petkit_local.events.history import record_report_readings
 from petkit_local.events.feeding_history import manual_feed_origin
 from petkit_local.events.ingest import (apply_derived_state, apply_state_snapshot,
                                         entity_for_event, telemetry_only)
-from petkit_local.events.normalize import clear_completed_t4_calibration
+from petkit_local.events.normalize import clear_completed_t4_calibration, parse_snapshot_readings
 from petkit_local.mqtt.ble_relay import BLERelay
 from petkit_local.mqtt.topics import (
     parse_topic, event_reply_topic, is_server_published, service_topic, user_get_topic,
@@ -430,6 +432,8 @@ class MQTTBridge:
         # so a derived timestamp is not overwritten by the snapshot.
         event_state = params.get("state")
         if apply_state_snapshot(device, event_state):
+            reading_state = parse_snapshot_readings(device.device_type, event_state)
+            await record_report_readings(self._event_store, device, reading_state, "mqtt")
             self._registry.mark_dirty()
             if self._hub and isinstance(event_state, (dict, str)):
                 body = event_state if isinstance(event_state, dict) else {}
@@ -454,10 +458,13 @@ class MQTTBridge:
                 # Overlay the flat keys the entities read (MQTT nests differently
                 # from the HTTP state_report).
                 parsed = normalize_property_params(device.device_type, params)
+                reading_state = parse_state_report(device.device_type, telemetry_only(params))
+                reading_state.update(parsed)
                 device.state.update(parsed)
                 device.cached_safety_keys.difference_update(parsed)
                 clear_completed_t4_calibration(device)
                 apply_consumable_state(device)
+                await record_report_readings(self._event_store, device, reading_state, "mqtt")
                 device.note_state_update()
                 self._sync_settings_from_device(device, params)
                 self._registry.mark_dirty()

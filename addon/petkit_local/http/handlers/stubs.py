@@ -31,6 +31,8 @@ from petkit_local.events.ingest import (
     parse_event_report_form,
 )
 from petkit_local.events.feeding_history import manual_feed_origin
+from petkit_local.events.history import record_report_readings
+from petkit_local.events.normalize import parse_snapshot_readings
 from petkit_local.http.handlers._common import (
     device_id, no_device_response, request_device,
 )
@@ -213,6 +215,8 @@ async def handle_event_report(request: web.Request) -> web.Response:
             await ha_publisher.publish_pet_state(pet, store)
 
     if apply_state_snapshot(device, state):
+        parsed = parse_snapshot_readings(device.device_type, state)
+        await record_report_readings(store, device, parsed, "http")
         registry.mark_dirty()
         if not device.state.get("ip") and request.remote:
             device.state["ip"] = request.remote

@@ -1,5 +1,55 @@
 # Durable local history and statistics
 
+## Shared history implementation (unreleased)
+
+The existing SQLite database also holds `history_events` and `history_readings`.
+Event reports are copied transactionally when received. At startup a versioned,
+restart-safe backfill copies retained `events` rows before the retention sweep;
+previously pruned or unreported activity cannot be recovered. The PetKit
+identity is the pair `manufacturer=petkit` and the existing native device ID;
+existing device and Home Assistant IDs are unchanged. Report IDs are scoped to
+that identity and retain the device's event type, keeping separate reports in a
+single session distinct. Reports without a usable ID cannot be deduplicated
+across pruning. Later retries with a matching ID update the retained report.
+
+PetKit's existing normalizers timestamp reports on receipt, so the shared
+record exposes `received_at` and `time_source=receipt`, with `occurred_at`
+unknown. A late report is not silently assigned a fabricated occurrence time.
+The history stores decoded report content, which can contain personal data; it
+does not store state snapshots or MQTT transport envelopes. Existing Timeline,
+media and D4S feeding APIs remain separate and retain their prior behavior.
+
+Fresh HTTP state reports, MQTT property reports and event snapshots sample
+supported readings when they change and at least once per 24 hours while
+reports continue. Samples carry receipt time, source, unit and `reported` or
+`estimated` provenance. N50 and N60 countdowns are estimates; filter days are
+device-reported when present. Missing values are not stored as zero. These are
+observations, not evidence that no change occurred between reports. Older
+snapshots are not backfilled as readings and offline gaps remain unknown.
+The initial backfill runs before services start in committed batches; large
+existing databases can therefore take longer to start. A retry without a
+device-provided revision is treated as the latest report received, so an old
+replay cannot always be distinguished from a newer correction. Shared history
+does not yet build general daily/monthly aggregates or prove completeness.
+
+`GET /api/history/events` and `/api/history/readings` accept `device`, `start`,
+`end` (inclusive local calendar dates, YYYY-MM-DD), `type`, `limit` (1–500),
+and `offset`. Event dates filter receipt time, reading dates filter observation
+time, and local-day bounds account for DST. Responses contain `items`,
+`next_offset`, and `coverage: "unknown"`; this does not assert completeness.
+Offset pages may shift as new reports arrive. The endpoints have the same
+access controls as the existing panel API; do not expose that API to an
+untrusted network. The existing `/api/timeline` remains unchanged.
+
+Setup's **Shared event and reading history** age limit is independent of the
+raw Timeline events limit. Its default is 365 days; an empty or zero value
+disables expiry. Existing retention overrides are preserved. D4S feeding
+contributions remain governed by their existing policy and are not deleted by
+this new cap. Back up the entire persistent data directory with a consistent
+SQLite backup (including WAL state), and back up separately mounted media and
+face files as applicable. Restore into a separate test environment before
+relying on a backup; this change does not add an automated backup mechanism.
+
 Status: design and code audit, 2026-12-01; based on PetKit Home 2.4.2. This describes existing behavior separately from work still to implement. It does not claim that a particular installation has retained data: check its actual storage and retention settings. Product direction: local history is a core feature, for both Home Assistant and standalone deployments, and can provide richer statistics without relying on the PetKit cloud.
 
 ## What the current implementation actually persists

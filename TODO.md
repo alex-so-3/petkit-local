@@ -46,6 +46,39 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 
 ## Persistent history and diagnostics
 
+### Phase 1 delivery sequence
+
+Status: the foundation is in progress on `feat/shared-device-history`; it has not
+been merged or released. The following PRs are sequential and independently
+reviewable. Existing details and longer-term reporting work remain in the
+sections below.
+
+- [ ] **PR 1 — shared-history foundation:** review and finish the current event
+  and reading contracts, device-scoped identity, durable SQLite history,
+  retained-event backfill, independent retention and filterable API. Verify
+  migration, interrupted backfill, restart, duplicate and corrected reports,
+  pruning, HTTP/MQTT paths, existing D4S summaries and stable HA identifiers.
+  Document unknown occurrence times, coverage and hardware status. This PR is
+  a foundation, not a claim that Phase 1 is complete.
+- [ ] **PR 2 — episodes, projections and coverage:** create evidence-based
+  episode contributions and daily/monthly reports; handle duplicates, late
+  arrivals, corrections and source pruning without inflating totals. Track
+  known collection, backfill, outage and retention boundaries, leaving
+  completeness unknown when it cannot be proved. Preserve local-day/DST
+  behavior and existing feeding summaries. Depend on PR 1.
+- [ ] **PR 3 — Timeline and acceptance:** show retained shared events and
+  supported readings in the existing Timeline with device, date and type
+  filtering and pagination; keep existing APIs compatible. Complete upgrade,
+  backup/restore, large-database, retention, restart and HTTP/MQTT regression
+  checks, update documentation, and record physical-hardware validation or
+  clearly mark it unverified. Depend on PRs 1 and 2.
+
+Do not infer missing activity, unsupported readings or completion of queued
+commands. The Phase 1 gate is reached only after the applicable acceptance
+criteria in the OpenPaw brief are satisfied or limitations are explicitly
+recorded; merging a foundation PR does not close the milestone. Release is a
+separate step requiring approval.
+
 - [ ] **Storage health and backups:** validate actual HAOS and standalone mounts, existing retention overrides and restart/upgrade/restore behavior. Document paths and safe SQLite backups; surface write failures, free space and retention. The event database, captures and telemetry checkpoint already live under `/data`, but the live activity ring is volatile and application stdout retention is deployment-dependent. See [audit](docs/PERSISTENT_HISTORY.md).
 - [ ] **Durable historical projections:** preserve per-episode contributions and daily/monthly aggregates independently of raw event retention. Backfill retained events, handle late reports, duplicate retries, corrections, local-day/DST boundaries and restart transactionally; mark periods incomplete when history is missing. Preserve existing database, registry and user retention settings.
 - [x] **D4S history first increment:** 2.5.0 shipped the durable completion ledger, retained-event backfill and daily/monthly per-hopper API; 2.6.0 added a Timeline view. Manual feeds can be identified when a device completion echoes a locally issued command ID; other origins and historical coverage remain unknown. Hardware verification, other feeder models, eating episodes and coverage tracking remain open below.

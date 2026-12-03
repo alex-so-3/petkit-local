@@ -412,6 +412,14 @@ def telemetry_only(params: dict) -> dict:
     return {k: v for k, v in params.items() if k not in MQTT_ENVELOPE_KEYS}
 
 
+def parse_snapshot_readings(device_type: str, state: Any) -> dict:
+    """Normalize just this report's snapshot without merging cached state."""
+    snapshot = _as_dict(state)
+    parsed = parse_state_report(device_type, snapshot)
+    parsed.update(normalize_property_params(device_type, snapshot))
+    return parsed
+
+
 def apply_state_snapshot(device: Device, state: Any) -> bool:
     """Refresh `device.state` from the snapshot an event report carries with it.
 

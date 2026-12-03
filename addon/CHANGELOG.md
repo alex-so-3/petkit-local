@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Retain shared device event reports and selected timestamped readings with an
+  independently configurable age limit and a filterable, paginated local API.
+  Backfill only events still in the database; historical coverage stays unknown.
+- Scope event retry deduplication to the reporting device.
+
 ## 2.6.0 — 2026-12-01
 
 - Show D4S feeding history by day or month in the Timeline.

@@ -198,6 +198,10 @@ class _ThreadSpyStore:
         self.threads.add(threading.get_ident())
         return 0
 
+    async def prune_shared_history(self, before_ts: float) -> dict:
+        self.threads.add(threading.get_ident())
+        return {"events": 0, "readings": 0}
+
     async def prune_blocked_attempts(self, before_ts: float) -> int:
         self.threads.add(threading.get_ident())
         return 0

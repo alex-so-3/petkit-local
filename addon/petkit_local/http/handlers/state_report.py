@@ -28,6 +28,7 @@ from petkit_local.devices.state_parsers import (
     apply_consumable_state, normalize_property_params, parse_state_report,
 )
 from petkit_local.events.normalize import clear_completed_t4_calibration
+from petkit_local.events.history import record_report_readings
 from petkit_local.http.handlers._common import device_id, request_device
 from petkit_local.utils.capture import capture_record
 from petkit_local.utils.timeutil import cloud_timestamp
@@ -138,6 +139,7 @@ async def handle_state_report(request: web.Request) -> web.Response:
         if not device.state.get("ip") and request.remote:
             device.state["ip"] = request.remote
         apply_consumable_state(device)
+        await record_report_readings(request.app.get("event_store"), device, parsed, "http")
         device.last_state_report = time.time()
         device.note_state_update(device.last_state_report)
         device.online = True
