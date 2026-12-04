@@ -1,4 +1,4 @@
-# Cloud reference inventory and PetKit Home opportunities
+# Cloud reference inventory and LocalPaw opportunities
 
 Snapshot: 2026-12-01; PetKit Home 2.4.2, commit `c84e864`. This is a source inventory and planning assessment, not a hardware compatibility certification. References examined in full at their then-current default-branch commits:
 
@@ -8,13 +8,13 @@ Snapshot: 2026-12-01; PetKit Home 2.4.2, commit `c84e864`. This is a source inve
 
 ## Interpretation and constraints
 
-Cloud device models mix physical device snapshots, cloud-enriched state, account metadata and statistics derived from cloud history. PetKit Home impersonates the device-facing cloud and has no implicit access to the account-side API. A field in either reference is a **candidate**, not proof of a local HTTP/MQTT field, unit, enum, or model capability. Do not copy a cloud-record `eventType` into device event definitions: the two namespaces overlap with different meanings. Avoid background cloud polling, secrets and account dependencies. Explicit existing imports and opt-in proxy remain exceptions. Preserve entity unique IDs, unknown values, local-day/DST boundaries and transport liveness semantics. See [AGENTS.md](../AGENTS.md).
+Cloud device models mix physical device snapshots, cloud-enriched state, account metadata and statistics derived from cloud history. LocalPaw impersonates the device-facing cloud and has no implicit access to the account-side API. A field in either reference is a **candidate**, not proof of a local HTTP/MQTT field, unit, enum, or model capability. Do not copy a cloud-record `eventType` into device event definitions: the two namespaces overlap with different meanings. Avoid background cloud polling, secrets and account dependencies. Explicit existing imports and opt-in proxy remain exceptions. Preserve entity unique IDs, unknown values, local-day/DST boundaries and transport liveness semantics. See [AGENTS.md](../AGENTS.md).
 
 Legend: **Available** = already present in some form, not necessarily every model; **Local candidate** = feasible from observed local reports/history but needs validation or implementation; **Cloud-only/unknown** = no demonstrated local source; **Needs protocol** = physical behavior/transport must be verified before supporting it. A common name in a model or codebase is not semantic proof.
 
 ## Comparison and prioritized gaps
 
-| Area and reference evidence | PetKit Home today | Gap / local source and required verification | Priority |
+| Area and reference evidence | LocalPaw today | Gap / local source and required verification | Priority |
 |---|---|---|---|
 | D4S current activity: API `StateFeeder.feeding`, `eating`, `food1`, `food2`; Robert `FoodLevelHopper1/2` | Available: `feederActivity` uses actual complete/active flags; individual hopper readings from snapshots; result 4 is inferred. Owner verified idle/feeding/eating and hopper 1 empty. | Capture hopper 2 empty and replenishment, partial updates, restart and rollovers. No `pim` to mean activity: Robert's `FeederStatus` represents connectivity/power. | High, evidence-led |
 | D4S daily feeder stats: `FeedState` fields and Robert's per-hopper planned, manual and actual totals, `TimesEaten`, `AvgEatingTime` | Available: deduplicated local daily feed count and total in **portions**, not measured grams. | Local candidate: per-hopper totals using completion `real_amount1/2`; distinguish actual/manual/planned only when event provenance proves it; derive count and duration only with complete eating episodes. Persist retry ledger and reconcile out-of-order events, restart, DST and rollover. Do not assume missing history is zero or interpret portions as grams. | High |
@@ -142,7 +142,7 @@ The appendices below enumerate **all top-level annotated fields** in the referen
 - [text.py](https://github.com/RobertD502/home-assistant-petkit/blob/43b0bb6e46ee5471bc20f562bee863d92bb1b978/custom_components/petkit/text.py): `ManualFeed`
 - [fan.py](https://github.com/RobertD502/home-assistant-petkit/blob/43b0bb6e46ee5471bc20f562bee863d92bb1b978/custom_components/petkit/fan.py): `Purifier`
 
-## Appendix C — PetKit Home HA entity key inventory
+## Appendix C — LocalPaw HA entity key inventory
 
 Keys are deduplicated **within each module**; shared names can describe different models. This is a declared-entity inventory, not evidence that each entity has data, is published for every model, or has confirmed hardware semantics. See [categories](../addon/petkit_local/ha/categories.py) for model selection and [entity definitions](../addon/petkit_local/ha/entities/) for source bindings.
 

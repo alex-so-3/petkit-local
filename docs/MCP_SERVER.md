@@ -6,7 +6,7 @@ Status: **proposed** (2026-12-04). Nothing here is implemented. Decision record:
 ## Purpose
 
 Let a coding or operations agent (Claude Code, another MCP client) work with a running
-petkit-local/OpenPaw installation to:
+petkit-local/LocalPaw installation to:
 
 1. **Collect data** to understand why something misbehaves: device freshness, command receipts,
    history, diagnostics, protocol gaps.

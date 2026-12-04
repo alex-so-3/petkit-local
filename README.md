@@ -1,18 +1,18 @@
-# PetKit Home
+# LocalPaw
 
-PetKit Home is an independent fork of [PetKit Local](https://github.com/alex-so-3/petkit-local).
+LocalPaw (formerly PetKit Home) is an independent fork of [PetKit Local](https://github.com/alex-so-3/petkit-local).
 It is a community project and is not affiliated with or endorsed by PetKit. Existing add-on,
 MQTT, and entity identifiers retain their original names for compatibility.
 
-PetKit devices normally use PetKit's servers for connected features. PetKit Home stands in for those
+PetKit devices normally use PetKit's servers for connected features. LocalPaw stands in for those
 servers on your own machine and keeps received events and media locally. Normal operation can work
 without the manufacturer cloud for supported setups; provisioning and individual features vary by
 device. Home Assistant is supported but not required. Optional proxy mode and user-initiated cloud
 imports contact PetKit when enabled or requested.
 
-The longer-term direction is **OpenPaw**, a proposed local-first bridge for devices from multiple
-manufacturers. Today this repository implements PetKit connectivity; Petlibro, Sure Petcare and
-Tuya support are future work, not current compatibility claims. See the [OpenPaw specification](docs/OPENPAW_MASTER_SPEC.md)
+The longer-term direction is a local-first bridge for devices from multiple manufacturers. Today
+LocalPaw implements PetKit connectivity only; Petlibro, Sure Petcare and Tuya support are future
+work, not current compatibility claims. See the [LocalPaw specification](docs/LOCALPAW_MASTER_SPEC.md)
 and [roadmap](TODO.md).
 
 <details>
@@ -214,7 +214,7 @@ https://github.com/eduardoribeiro/petkit-home
 > step is there. Everything under the hood is still called an add-on, so `ha addons`, the Supervisor
 > API and this repository's own layout keep that word.
 
-Install **PetKit Home**, then open its **Configuration** tab before starting it:
+Install **LocalPaw**, then open its **Configuration** tab before starting it:
 
 - **If you run the Mosquitto app**, there is nothing to fill in — the Supervisor hands over the
   broker and its credentials.
@@ -342,7 +342,7 @@ records about your network and your PetKit account.
 
 ## 🙇 Credits
 
-PetKit Home builds on [alex-so-3/petkit-local](https://github.com/alex-so-3/petkit-local)
+LocalPaw builds on [alex-so-3/petkit-local](https://github.com/alex-so-3/petkit-local)
 and its contributors' implementation. The following projects also published valuable protocol
 and device research:
 

@@ -1,6 +1,6 @@
-# PetKit Home design direction
+# LocalPaw design direction
 
-This document captures the visual language of the PetKit Home website and guides the planned application UI revamp. The goal is a warm, calm and capable home for pet care: approachable enough for everyday use and precise enough for device management. The website is the visual reference; the application should adapt these principles to a denser, functional interface rather than copy a marketing page.
+This document captures the visual language of the LocalPaw website and guides the planned application UI revamp. The goal is a warm, calm and capable home for pet care: approachable enough for everyday use and precise enough for device management. The website is the visual reference; the application should adapt these principles to a denser, functional interface rather than copy a marketing page.
 
 ## Character
 
@@ -42,7 +42,7 @@ Use a centered content width, a consistent spacing scale, subtle borders, modest
 
 ## Imagery and identity
 
-Use the existing PetKit Home logo consistently and give it clear space. Photography should feel natural, bright and lived-in, featuring pets and home environments without presenting a generic device as a specific PetKit product. Mark illustrative images where appropriate. Avoid invented metrics and claims about unsupported devices or features.
+Use the existing LocalPaw logo consistently and give it clear space. Photography should feel natural, bright and lived-in, featuring pets and home environments without presenting a generic device as a specific PetKit product. Mark illustrative images where appropriate. Avoid invented metrics and claims about unsupported devices or features.
 
 ## Applying this to the UI revamp
 

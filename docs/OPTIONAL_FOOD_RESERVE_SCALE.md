@@ -1,6 +1,6 @@
 # Optional experiment: external feeder food-reserve scale
 
-Status: **idea only; hardware prototype required**. This optional, independently powered accessory is not part of the current PetKit Home implementation or release plan. It may be revisited after the owner builds a working scale and validates its measurements on a real feeder.
+Status: **idea only; hardware prototype required**. This optional, independently powered accessory is not part of the current LocalPaw implementation or release plan. It may be revisited after the owner builds a working scale and validates its measurements on a real feeder.
 
 ## Goal
 
@@ -19,6 +19,6 @@ A shared weighing platform cannot determine how much is in either individual hop
 
 ## Potential integration after prototype validation
 
-The scale stays an independent companion device with its own identity, state, calibration and availability. It could publish readings over MQTT and work directly with Home Assistant or other clients. PetKit Home could optionally associate a scale with a feeder and consume its local readings, store stable history and confirmed refills, and expose reserve weight, configured-reference percentage, last stable measurement, availability and low/critical thresholds through its API and HA integration. Standalone operation must remain supported.
+The scale stays an independent companion device with its own identity, state, calibration and availability. It could publish readings over MQTT and work directly with Home Assistant or other clients. LocalPaw could optionally associate a scale with a feeder and consume its local readings, store stable history and confirmed refills, and expose reserve weight, configured-reference percentage, last stable measurement, availability and low/critical thresholds through its API and HA integration. Standalone operation must remain supported.
 
-PetKit Home's records should identify the scale as the source and keep estimated total reserve separate from native feeder data. If the scale is also discovered directly by HA, define entity ownership to avoid confusing duplicates. Retained MQTT state can restore the latest value; durable server history and any future replay are separate concerns. Avoid promising API, firmware, dashboard or device support before testing an actual prototype.
+LocalPaw's records should identify the scale as the source and keep estimated total reserve separate from native feeder data. If the scale is also discovered directly by HA, define entity ownership to avoid confusing duplicates. Retained MQTT state can restore the latest value; durable server history and any future replay are separate concerns. Avoid promising API, firmware, dashboard or device support before testing an actual prototype.

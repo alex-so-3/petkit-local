@@ -56,7 +56,7 @@ async def test_index_served():
     try:
         r = await c.get("/")
         assert r.status == 200
-        assert "PetKit Home" in await r.text()
+        assert "LocalPaw" in await r.text()
     finally:
         await c.close()
 

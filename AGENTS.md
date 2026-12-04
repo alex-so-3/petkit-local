@@ -23,7 +23,7 @@ supported, not a fallback.
 `ARCHITECTURE.md` is the map: what each package owns, and how a device request travels through
 them. Read it first — this file assumes it.
 
-The proposed direction beyond PetKit is [OpenPaw](docs/OPENPAW_MASTER_SPEC.md): a local-first,
+The proposed direction beyond PetKit is [LocalPaw](docs/LOCALPAW_MASTER_SPEC.md): a local-first,
 manufacturer-independent bridge, with Home Assistant optional. It is a roadmap, not a claim that
 Petlibro or other manufacturers are implemented. Keep existing package names, device identifiers,
 HA unique IDs, topics, data paths and deployment methods stable until a migration is approved.

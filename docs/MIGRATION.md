@@ -1,17 +1,16 @@
 # Rename and migration plan
 
-Status: **plan, name not chosen** (2026-12-04). Nothing user-facing has been renamed. The brief's rule
-stands: the name is a working identity until trademark, domain, package namespace and repository
-availability are reviewed, and no repository rename, organisation, domain or package is created
-without explicit approval.
+Status: **name chosen, Stage B (user-facing text) done** (2026-12-04). The public name is **LocalPaw**,
+formerly PetKit Home. The brief's rule stands for the external steps: the name is a working identity
+until trademark, domain, package namespace and repository availability are reviewed, and no repository
+rename, organisation, domain or package is created without explicit approval (Stage C).
 
 Decisions so far (owner, 2026-12-04):
-- The public name will **not** be OpenPaw (see "Name clearance"); a different name will be chosen.
-- User-facing text is renamed in one stage once a name is chosen; **identifiers stay frozen**.
-- "OpenPaw" remains the **internal working codename** in the master specification, ADRs and roadmap
-  until the public name is chosen, then those documents are updated in one pass.
-
-In this document `<NAME>` is the future public name.
+- The public name is **not** OpenPaw (see "Name clearance"); the owner chose **LocalPaw**.
+- User-facing text was renamed in one change; **identifiers stay frozen**.
+- The internal documents that used "OpenPaw" as a working codename now say LocalPaw; the files
+  `docs/OPENPAW_MASTER_SPEC.md` and `docs/OpenPaw_Interactive.html` were renamed to `LOCALPAW_...` and
+  `LocalPaw_...`. `.agents/prompts/architecture.md`, the owner's original brief, is left as written.
 
 ## Name clearance
 
@@ -28,7 +27,7 @@ a trademark search**; availability changes.
 Conclusion: a clash in the same ecosystem this project is moving into (AI agents, MCP), so it is
 unsuitable as a public name.
 
-Candidates checked the same way (PyPI, npm, GitHub account, repositories named exactly; DNS shows
+**Chosen: `localpaw`.** Candidates checked the same way (PyPI, npm, GitHub account, repositories named exactly; DNS shows
 whether a domain has name servers, which is a hint, not proof of availability):
 
 | Candidate | PyPI | npm | GitHub account | Exact-name repos* | Domains with no name servers |
@@ -41,7 +40,8 @@ whether a domain has name servers, which is a hint, not proof of availability):
 
 \* Counted from the first 100 GitHub search results, so approximate.
 
-Before choosing, the owner should also: search trademark registers in the relevant classes and
+Still open before any **Stage C** step (repository rename, organisation, domains, package names), and
+not needed for the text rename: search trademark registers in the relevant classes and
 jurisdictions for the shortlist, confirm the name does not collide with a pet-device manufacturer
 (the project must never look like it speaks for one), and say the name aloud next to "Home Assistant"
 and "PetKit" to check it reads clearly as an independent project.
@@ -69,7 +69,7 @@ Assistant database, an automation or a script already depends on.
 
 ## What changes, and what stays PetKit
 
-**Changes** (user-facing text only; the current product name is "PetKit Home"):
+**Changed in Stage B** (user-facing text only; the old product name was "PetKit Home"):
 
 | Where | Today |
 |---|---|
@@ -81,7 +81,7 @@ Assistant database, an automation or a script already depends on.
 | Website | `website/index.html` title, description and wordmark (built from HTML text) |
 | Design doc | `DESIGN.md` |
 | Test | the `"PetKit Home" in text` assertion in `tests/test_panel.py` |
-| Internal docs | "OpenPaw" in `docs/` and `.agents/`, updated once the name is chosen |
+| Internal docs | "OpenPaw" codename in `docs/`, `ARCHITECTURE.md`, `AGENTS.md`, `TODO.md`, ADRs |
 
 **Does not change:**
 - **Logos.** The logo files (`addon/logo.png`, `addon/icon.png`, and both `logo.svg` copies) are a
@@ -90,18 +90,18 @@ Assistant database, an automation or a script already depends on.
 - **Attribution.** The README keeps crediting alex-so-3/petkit-local, the project this one forked, and every
   contributor and reference credit. A rename adds a name; it removes no attribution (brief section 24).
 - **Honest scope.** Text must not imply support that does not exist. Until another manufacturer
-  ships, `<NAME>` is described as supporting PetKit devices, with other manufacturers as planned.
+  ships, LocalPaw is described as supporting PetKit devices, with other manufacturers as planned.
 
-The README's first lines should read, in substance: "`<NAME>` (formerly PetKit Home) is an independent
+The README's first lines should read, in substance: "LocalPaw (formerly PetKit Home) is an independent
 fork of PetKit Local that ...", so existing users recognise it.
 
 ## Staged plan
 
-1. **Stage A (this document).** Name cleared, then chosen by the owner. No code or user-facing change.
-2. **Stage B: user-facing text.** One PR changes exactly the places in the table above, adds the
-   "formerly PetKit Home" line, and updates the internal docs' codename. A test fails if the old name
-   appears in a user-facing file without the "formerly" context. No identifier changes. Releases as a
-   minor version.
+1. **Stage A.** Plan and name check; name chosen by the owner. Done.
+2. **Stage B: user-facing text. Done in this change.** One PR changed exactly the places in the table above, added the
+   "formerly PetKit Home" line, and updated the internal docs' codename. `tests/test_branding.py` fails if an old
+   name appears in a user-facing file without the "formerly" context. No identifier changed. Releases as a
+   minor version, with its own version-bump PR.
 3. **Stage C, only with separate approval: external names.** Renaming the GitHub repository
    (GitHub redirects the old URL; the add-on `url` and the README links then move), creating an
    organisation, registering domains and reserving package names. Each is its own decision.

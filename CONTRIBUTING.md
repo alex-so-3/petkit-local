@@ -23,9 +23,9 @@ Also welcome:
   outage or retention sweep; MQTT semantic event names are not yet used in visit/cleaning totals.
   Do not attach raw data until you have reviewed it for secrets.
 
-OpenPaw is the proposed longer-term, manufacturer-independent direction. The current application
+LocalPaw is the proposed longer-term, manufacturer-independent direction. The current application
 supports PetKit; new manufacturers and adapter interfaces need their own evidence and implementation
-plan. See [the master specification](docs/OPENPAW_MASTER_SPEC.md) and [TODO.md](TODO.md).
+plan. See [the master specification](docs/LOCALPAW_MASTER_SPEC.md) and [TODO.md](TODO.md).
 
 ## Before you attach a capture, read it
 

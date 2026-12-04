@@ -13,7 +13,7 @@ from petkit_local.config import Config
 
 def _build_parser() -> argparse.ArgumentParser:
     """Every flag the process accepts, in the order `--help` prints them."""
-    parser = argparse.ArgumentParser(description="PetKit Home: local PetKit cloud replacement")
+    parser = argparse.ArgumentParser(description="LocalPaw: local PetKit cloud replacement")
     parser.add_argument("--config", default="config.json", help="Config file path")
     parser.add_argument("--port", type=int, default=None, help="HTTP port override")
     parser.add_argument("--mqtt-port", type=int, default=None, help="MQTT broker port")

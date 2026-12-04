@@ -22,7 +22,7 @@ the code and the README.
 **Link:** `Wi-Fi` (HTTP and/or MQTT to this add-on) or `BLE via parent` (no network of its own; a
 mains-powered litter box or feeder relays for it).
 
-**Locality** (proposed in the OpenPaw brief): L0 cloud required in normal operation, L1 hybrid, L2
+**Locality** (proposed in the LocalPaw brief): L0 cloud required in normal operation, L1 hybrid, L2
 local runtime with cloud-assisted provisioning, L3 fully local provisioning and operation, L4 open
 hardware or firmware. **No model is classified yet.** Doing so needs two things nobody has recorded
 per model: how it was provisioned, and a power-cycle reconnect with WAN blocked (acceptance test

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Short records of decisions behind the OpenPaw evolution of this repository. A record describes
+Short records of decisions behind the LocalPaw evolution of this repository. A record describes
 the decision and its reason; the current implementation is described in `ARCHITECTURE.md`, and
 work status lives in `TODO.md`. Status is `accepted` (in force), `proposed` (agreed direction,
 not yet implemented) or `superseded`.

@@ -1,6 +1,6 @@
 # Security review (Phase 3, 3.2)
 
-Scope: the 15 areas in the OpenPaw brief (section 23), against the code at **2.9.0**
+Scope: the 15 areas in the LocalPaw brief (section 23), against the code at **2.9.0**
 (2026-12-04). Method: reading the code, configuration and CI files named below. **No live testing,
 no penetration test and no dependency scan was run**, and anything not read is marked *not reviewed*
 rather than assumed safe. [SECURITY.md](../SECURITY.md) is the user-facing statement; this document

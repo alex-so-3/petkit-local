@@ -1,6 +1,6 @@
-# PetKit Home — context and roadmap
+# LocalPaw — context and roadmap
 
-Snapshot: 2026-12-04, 2.9.0 release candidate (2.8.0 released: the upstream safety ports); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below for 2.9.x. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
+Snapshot: 2026-12-04, 2.9.0 release candidate (2.8.0 released: the upstream safety ports); LocalPaw Phase 1 closed with recorded limitations, Phase 2 planned below for 2.9.x. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed LocalPaw direction is described in [the master specification](docs/LOCALPAW_MASTER_SPEC.md); additional manufacturers remain future work.
 
 ## Context and goals
 
@@ -15,7 +15,7 @@ Fork work already released: 2.2.1 includes local D4S support (upstream [PR #43](
 ## Recommended order
 
 1. **Upstream safety and correctness ports (Step 1, before Phase 2):** W7H water-change crash (#39), single-hopper scheduled feeds (#29/#36), device time/DST (#30/#47), BLE relay write sequencing (#60). One small PR each; see [Upstream tracking](#upstream-tracking). Investigate the D4SH firmware-916 command/patcher report and hardware-verify the released proxy redaction fix.
-2. **OpenPaw Phase 2 — manufacturer abstraction (2.9.x):** core contracts, manufacturer-neutral history, one command-delivery path with actuator expiry, command evidence, thin PetKit adapter and an HA integration boundary. See [Phase 2 delivery sequence](#phase-2-delivery-sequence-openpaw-29x).
+2. **LocalPaw Phase 2 — manufacturer abstraction (2.9.x):** core contracts, manufacturer-neutral history, one command-delivery path with actuator expiry, command evidence, thin PetKit adapter and an HA integration boundary. See [Phase 2 delivery sequence](#phase-2-delivery-sequence-openpaw-29x).
 3. **Durable history follow-ups:** the [Phase 1 follow-ups](#phase-1-follow-ups-non-blocking) and longer-term reporting below. See [the storage audit and staged design](docs/PERSISTENT_HISTORY.md).
 4. **User-facing fundamentals, in parallel:** start a separately scoped panel redesign, state clarity and pet visibility. Improve D4S/T4 data coverage from evidence. Hardware-verify the proxy settings learning shipped in 2.6.0.
 5. **BLE fountain architecture:** validate integration boundaries and pairing on real hardware before adding transport. Maintain a standalone path.
@@ -48,7 +48,7 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 - [x] **W7H deep clean:** ported [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52) on `feat/w7h-deep-clean`, after the Step 1a guard: Deep Clean (`start_action: 4`), `reset_cycle_pump`, stage/last-run/result sensors and graded codes. The boiling-water prerequisite is in the panel's confirmation prompt; queued runs expire (ADR-0008). Fixture-tested; hardware-unverified here.
 - [x] **HTTP HA event types:** PR #15 declares numeric HTTP reports per device model using `events/codes.py`, preserving existing entity keys and MQTT event names. Hardware verification remains model-specific.
 
-## Phase 2 delivery sequence (OpenPaw, 2.9.x)
+## Phase 2 delivery sequence (LocalPaw, 2.9.x)
 
 Goal: manufacturer-independent boundaries around the existing PetKit code, with
 no PetKit behaviour change except actuator-command expiry. Architecture
@@ -71,9 +71,9 @@ the device test; results belong on the gate item below.
   - Met (fixtures): full regression green, golden discovery unchanged (729 configs), boundary and lifecycle-order tests, command lifecycle and TTL tests (A06), no scheduled PetKit contact introduced, ARCHITECTURE and ADRs updated.
   - Open: the owner's device test of 2.9.0 (steps in PR #35: receipts, a supervised actuator, the 60 s expiry, HA entity counts); an automated `--no-ha` boot test (A08, checked by hand once); `device_is_stale` still lives in `ha/publisher.py`.
 
-## Phase 3 delivery sequence (OpenPaw, 2.10.x)
+## Phase 3 delivery sequence (LocalPaw, 2.10.x)
 
-Goal: the project identity, public contracts and security posture OpenPaw needs before a second
+Goal: the project identity, public contracts and security posture LocalPaw needs before a second
 manufacturer, without breaking any existing install. Identifiers do not change: Python package,
 add-on slug, image names, MQTT topics, storage paths, device ids and HA entity unique ids stay as they
 are (brief §25). Decisions recorded 2026-12-04: **rename user-facing text now** (the name is not yet
@@ -84,7 +84,7 @@ implement optional standalone authentication**, off by default.
 - [x] **3.2 Security review and authentication design** (merged): [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) (15 areas, read-only review) and [ADR-0011](docs/adr/0011-optional-panel-authentication.md) (proposed). Follow-ups from the review: compose default, dependency audit in CI, Supervisor-caller check on a real add-on, per-topic MQTT reach, file modes of the database and captures.
 - [ ] **3.3 Implement optional authentication** per ADR-0011 once its three open decisions (compose default, refusing non-Supervisor callers, session lifetime) are settled, behind a setting that defaults to off so existing installs are unaffected until enabled. Touches the panel, every panel API route and the Ingress path; own PR, own tests, hardware-independent.
 - [ ] **3.4 Public contracts:** document `/api/v2`, the HA and MQTT topic and payload schemas, and a versioning policy; a test pins the schemas.
-- [ ] **3.5 Migration plan and user-facing rename:** [docs/MIGRATION.md](docs/MIGRATION.md) lists the frozen identifiers, what changes and the staged path. **OpenPaw is not suitable as the public name** (a PyPI package, a GitHub organisation and ~11 active repos already use it); the owner will choose another name. Stage B, the text rename (add-on and repository display names, README, panel, CLI, website, design doc), follows the choice; the logos carry no text. Candidates checked so far: `localpaw`, `hearthpaw`, `pawmesh`. Keep `manufacturer: "PetKit"`, attribution to PetKit Local, and honest scope (PetKit only until another manufacturer ships).
+- [ ] **3.5 Migration plan and user-facing rename** (this PR): [docs/MIGRATION.md](docs/MIGRATION.md) lists the frozen identifiers, what changed and the staged path. Public name chosen 2026-12-04: **LocalPaw** (OpenPaw was rejected: a PyPI package, a GitHub organisation and ~11 active repos already use it). Stage B is done here: add-on and repository display names, README, panel, CLI, website, design doc and internal docs, with "formerly PetKit Home" in the README; the logos carry no text and are unchanged (a draft new mark is a separate PR). Stage C (GitHub repository rename, organisation, domains, package names) needs separate approval. Keep `manufacturer: "PetKit"`, attribution to PetKit Local, and honest scope (PetKit only until another manufacturer ships).
 - [ ] **3.6 Community guide** for adding a device: capture, fixture format, evidence grading, catalogue row.
 - [ ] **Phase 3 gate:** docs reconciled with the code (no duplicated authority), authentication tested with it off and on, existing installs and HA ids unchanged, rollback documented, hardware status recorded.
 
@@ -156,7 +156,7 @@ in the sections below.
 
 Do not infer missing activity, unsupported readings or completion of queued
 commands. The Phase 1 gate is reached only after the applicable acceptance
-criteria in the OpenPaw brief are satisfied or limitations are explicitly
+criteria in the LocalPaw brief are satisfied or limitations are explicitly
 recorded; merging a foundation PR does not close the milestone. Unavailable
 physical devices do not block release, but their behavior remains unverified
 until user feedback supplies evidence. Release is a separate step requiring
@@ -255,7 +255,7 @@ Current panel uses a flat top-level tab bar (`Devices`, `Timeline`, `AI / Pets`,
 - [ ] **History and media interface:** integrate the history reports above with a responsive timeline, day/month charts, search and filters; make locally stored clips, recordings and snapshots discoverable from their episode. Investigate browser playback and live view separately, including network limitations, device stream capacity and standalone support.
 - [ ] **Setup and troubleshooting:** provide guided provisioning and connection diagnostics, device-specific prerequisites, transport and broker status, storage/retention/backup health, capture controls and a redacted support export. Group patchers and proxy behind advanced navigation; explain hardware compatibility and queued commands without exposing secrets.
 - [ ] **HA integration quality:** review discovery entity categories, availability, translations, units, device classes and model-specific visibility; preserve existing unique IDs and handle retired entities explicitly. Evaluate an optional HA companion only for HA-native features such as Bluetooth proxies, while retaining MQTT discovery and independent standalone operation.
-- [ ] **Server and HA integration boundary:** evaluate a separately deployable HA custom integration and a versioned, authenticated server API, with PetKit Home owning device communication, authoritative state, persistent history, schedules and delivery recovery. Offer users a choice of MQTT or direct API/WebSocket for HA updates; neither transport replaces server-side history. Preserve standalone Docker and existing MQTT discovery during migration, and design entity-ID and retained-discovery cleanup carefully.
+- [ ] **Server and HA integration boundary:** evaluate a separately deployable HA custom integration and a versioned, authenticated server API, with LocalPaw owning device communication, authoritative state, persistent history, schedules and delivery recovery. Offer users a choice of MQTT or direct API/WebSocket for HA updates; neither transport replaces server-side history. Preserve standalone Docker and existing MQTT discovery during migration, and design entity-ID and retained-discovery cleanup carefully.
 - [ ] **Server-owned delivery and reconnect:** design a durable per-client event outbox/replay cursor with stable IDs, ordering, deduplication, acknowledgements, retry and bounded retention for both HA transport options. MQTT retained state restores the latest snapshot but is not an event queue; broker acknowledgement alone does not prove HA processed an event. Define first connection, gap/retention expiry and explicit policies for historical presentation versus late automations. Keep device command delivery and HA automation semantics separate.
 - [ ] **Verify D4S scheduled feeding independently of HA:** the server stores and serves schedules, while feeder firmware is expected to execute a loaded schedule on its own clock; physical execution and behavior while the server is offline remain unverified for this installation. Inspect saved schedule, timezone, transport and `dev_feed_get`/device feedback; correlate a supervised scheduled event without the overlapping HA automation and avoid duplicate feeds. Do not equate server save or command queue drain with device acceptance.
 - [ ] **Accessibility and localization:** support keyboard and screen-reader navigation, focus preservation, sufficient contrast, reduced motion and responsive layouts; make labels translatable and consistently formatted for local timezone and units. Test HA ingress and standalone in light/dark modes with realistic empty, error and slow-network states.

@@ -8,4 +8,4 @@ documented migration. New public interfaces are additive and versioned (`/api/v2
 adds a golden discovery snapshot test so any change to the HA contract fails CI.
 
 **Why.** Entity keys are user state: renaming one orphans live entities, history and automations.
-Branding (OpenPaw) is a documentation and UI change first; identifiers follow only with migration.
+Branding (LocalPaw) is a documentation and UI change first; identifiers follow only with migration.

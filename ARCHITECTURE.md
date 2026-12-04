@@ -15,7 +15,7 @@ Do not confuse the two brokers. The one we run is for devices; the one we connec
 (Which port each of those listens on, and what happens if you remap one, is an operator question:
 see [`addon/DOCS.md`](addon/DOCS.md).)
 
-This document describes the current PetKit implementation. [OpenPaw's master specification](docs/OPENPAW_MASTER_SPEC.md)
+This document describes the current PetKit implementation. [LocalPaw's master specification](docs/LOCALPAW_MASTER_SPEC.md)
 describes the proposed manufacturer-independent direction; its adapters and other manufacturers
 are not implemented here yet. Home Assistant remains optional in both add-on and standalone use.
 

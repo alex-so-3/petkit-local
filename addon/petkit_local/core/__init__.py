@@ -1,4 +1,4 @@
-"""Manufacturer-independent contracts (OpenPaw Phase 2, ADR-0003/0004/0006/0008).
+"""Manufacturer-independent contracts (LocalPaw Phase 2, ADR-0003/0004/0006/0008).
 
 Nothing here knows a manufacturer, a transport or an integration: this package
 imports only the standard library and `petkit_local.utils`, and

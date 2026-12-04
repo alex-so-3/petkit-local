@@ -1,4 +1,4 @@
-/* PetKit Home — the web panel's only stylesheet.
+/* LocalPaw — the web panel's only stylesheet.
  *
  * One file on purpose. The panel is served over plain HTTP/1.1 (aiohttp, and
  * HA Ingress in front of it), so every extra stylesheet is another serialised

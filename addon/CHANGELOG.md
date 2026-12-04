@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Renamed to **LocalPaw** (formerly PetKit Home). Display text only: the add-on and repository names, the
+  panel title and heading, the README and docs, and the website. Nothing an installation depends on
+  changed: the add-on slug, container image, MQTT topics, Home Assistant entity ids and unique ids, device
+  identifiers, storage paths and API routes are exactly as before, so updating needs no migration. The
+  logo is unchanged. LocalPaw still supports PetKit devices only; see `docs/MIGRATION.md`.
+
 ## 2.9.0
 
 - New read-only, versioned API: `GET /api/v2/devices`,

@@ -66,8 +66,8 @@ directory, registries, pet photos and separately stored media; they can contain 
 personal information. See [Persistent history](docs/PERSISTENT_HISTORY.md) for retention and backup
 guidance.
 
-OpenPaw's proposed authenticated management API and future manufacturer onboarding are design goals,
-not security controls implemented by the current panel. See the [master specification](docs/OPENPAW_MASTER_SPEC.md).
+LocalPaw's proposed authenticated management API and future manufacturer onboarding are design goals,
+not security controls implemented by the current panel. See the [master specification](docs/LOCALPAW_MASTER_SPEC.md).
 
 The working review behind this page, with its findings per area and what was and was not checked, is
 [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md); the proposed optional panel authentication is

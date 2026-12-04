@@ -1,4 +1,4 @@
-name: "PetKit Home"
+name: "LocalPaw"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
 version: "2.9.0"
 slug: "petkitlocal"
@@ -55,7 +55,7 @@ hassio_api: true
 # Web panel in the HA sidebar (proxied via Ingress; internal port).
 ingress: true
 ingress_port: 8099
-panel_title: "PetKit Home"
+panel_title: "LocalPaw"
 panel_icon: "mdi:dog-side"
 map:
   - share:rw
