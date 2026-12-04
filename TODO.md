@@ -1,6 +1,6 @@
 # PetKit Home — context and roadmap
 
-Snapshot: 2026-12-03, fork release 2.6.0. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification.
+Snapshot: 2026-12-03, 2.7.0 release candidate. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
 
 ## Context and goals
 
@@ -42,15 +42,15 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 - [ ] **Fountain import via feeder:** [issue #45](https://github.com/alex-so-3/petkit-local/issues/45) reports Eversweet Max not found when importing a feeder-linked fountain. Verify cloud fetch credentials, parent and accessory types and actual response; do not promise direct BLE solves relay import.
 - [ ] **MQTT 5 fallback:** evaluate [PR #41](https://github.com/alex-so-3/petkit-local/pull/41), which sends a v5-shaped unsupported-version response so T6 firmware can fall back to 3.1.1 faster. It is not MQTT 5 support; upstream has not observed the new path on hardware. Test concurrent sessions, amqtt versions and 3.1.1 regressions.
 - [ ] **W7H deep clean:** review [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52): captured Deep Clean, pump-fault reset, stage and result. Sequence after W7H safety work; keep the boiling-water prerequisite visible and result meanings model-specific.
-- [ ] **HTTP HA event types:** extend the 2.2.4 event fix so numeric HTTP reports can fire accepted HA events without pretending the per-category HTTP codes and MQTT names are interchangeable. Derive declarations and dispatch from `events/codes.py`, preserve existing entity keys, test both transports and credential stripping.
+- [x] **HTTP HA event types:** PR #15 declares numeric HTTP reports per device model using `events/codes.py`, preserving existing entity keys and MQTT event names. Hardware verification remains model-specific.
 
 ## Persistent history and diagnostics
 
 ### Phase 1 delivery sequence
 
-Status: the shared-history foundation and episode increment were merged in PRs
-#16 and #17 and have not yet been released. The following PRs are sequential
-and independently reviewable.
+Status: the shared-history foundation, episode increment and Timeline browsing
+were merged in PRs #16–#18 for the 2.7.0 release candidate.
+Release status follows the actual GitHub release and image, not this checklist.
 Existing details and longer-term reporting work remain in the sections below.
 
 - [x] **PR 1 — shared-history foundation:** review and finish the current event
@@ -65,15 +65,11 @@ Existing details and longer-term reporting work remain in the sections below.
   retained-observation bounds and known pruning. It preserves existing feeding
   summaries and local-day/DST handling. Outage intervals, additional correction
   scenarios and broader evidence-backed event coverage remain open below.
-- [ ] **PR 3 — Timeline and acceptance:** show retained shared events and
-  supported readings in the existing Timeline with device, date and type
-  filtering and pagination; keep existing APIs compatible. Complete upgrade,
-  backup/restore, large-database, retention, restart and HTTP/MQTT regression
-  checks, update documentation, and record physical-hardware validation or
-  clearly mark it unverified. Depend on PRs 1 and 2. Initial work on
-  `feat/history-timeline-acceptance` adds the retained-history browser and
-  SQLite backup/restore coverage; physical-device feedback and full deployment
-  restore checks remain open and are not represented as hardware-verified.
+- [x] **PR 3 — Timeline and acceptance increment:** PR #18 adds retained-event
+  and reading browsing with device, date and type filters, pagination and an
+  automated SQLite backup/restore test. Existing APIs remain compatible.
+  Physical-device feedback, large-database startup testing, full deployment
+  restore checks and broader coverage remain open below.
 
 Do not infer missing activity, unsupported readings or completion of queued
 commands. The Phase 1 gate is reached only after the applicable acceptance
@@ -102,7 +98,7 @@ approval.
 ### Feeder, litter and pet statistics
 
 - [ ] **Shared device event and reading history:** retain reported feeder, litter-box and fountain events independently of raw-event retention and make them filterable by device. For litter boxes include toilet, cleaning, error and calibration reports; for fountains include supported cleaning, drinking, refill and water-change reports. Store long-term changes or samples of N50/N60 days left, uptime and fountain filter days with timestamps, units and provenance; locally calculated consumable countdowns must be identified as estimates, and unsupported or unreported water intake must stay unknown. A requested or queued action is not proof of completion. Keep existing D4S feeding summaries and do not invent events during offline gaps.
-- [ ] **Finish shared history:** define and document history retention separately from raw-event retention; persist each device's reported events with identity, type, time, source and correction data; and backfill only events still retained. Persist timestamped changes or samples of supported readings with units and provenance. Extend the Timeline/API with device and date filters for these records while retaining D4S feeding summaries. Test existing database upgrades, restarts, pruning, duplicate and corrected reports, filters, and HTTP/MQTT paths. Then update the roadmap, changelog and version and run CI before releasing. Previously deleted or unreported events cannot be recovered.
+- [ ] **Extend shared history after the 2.7.0 increment:** retain the implemented independent retention, device/date/type filters, timestamped readings, D4S summaries and existing upgrade/restart coverage. Add richer proven event and reading coverage, evidence of outage windows, additional replay/correction scenarios, and deployment restore checks. Previously deleted or unreported events cannot be recovered.
 - [ ] **Feeder daily and monthly dashboard:** show completed dispense count and actual portions, per-hopper and combined totals, planned versus manual versus unknown totals, last feed and trends. Keep failed, interrupted, cancelled and zero-dispense attempts visible separately; do not count a scheduled plan or queued command as an actual feed.
 - [ ] **Schedule-versus-actual history:** record planned meals and requested amounts separately from observed completion; link them only with verified identifiers or model-specific evidence. Show scheduled, manual, unknown and missed/unconfirmed outcomes without inferring that a missed report proves the feeder failed. Capture per-model examples before interpreting `manual`, source fields or portions.
 - [ ] **Eating statistics:** pair eating starts and ends when the protocol permits, with count, last episode, duration and daily/monthly averages; handle duplicate, partial and overnight sessions. Attribute meals to a pet only with a resolved device identity. Bowl weight and amount eaten remain unknown unless a model actually reports or measures them.

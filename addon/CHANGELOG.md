@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 
 - Browse retained device reports, readings and observed summaries from the
   Timeline with device, date and type filters and pagination.
@@ -10,6 +10,13 @@
   independently configurable age limit and a filterable, paginated local API.
   Backfill only events still in the database; historical coverage stays unknown.
 - Scope event retry deduplication to the reporting device.
+- Declare numeric HTTP event types in Home Assistant per device model.
+- Refresh the panel and website with the Home Assistant blue design direction.
+
+History coverage is unknown; offline activity may be missing. MQTT event reports
+are retained but excluded from the new visit and cleaning counts until their
+semantics are hardware-verified. The new history behavior has not yet been
+validated on physical devices.
 
 ## 2.6.0 — 2026-12-01
 

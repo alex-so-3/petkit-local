@@ -15,6 +15,10 @@ Do not confuse the two brokers. The one we run is for devices; the one we connec
 (Which port each of those listens on, and what happens if you remap one, is an operator question:
 see [`addon/DOCS.md`](addon/DOCS.md).)
 
+This document describes the current PetKit implementation. [OpenPaw's master specification](docs/OPENPAW_MASTER_SPEC.md)
+describes the proposed manufacturer-independent direction; its adapters and other manufacturers
+are not implemented here yet. Home Assistant remains optional in both add-on and standalone use.
+
 ## Packages
 
 ```
@@ -43,7 +47,8 @@ petkit_local/
 │                  entities/ one module per component
 ├── events/        codes.py THE protocol tables · decode.py renders values for humans
 │                  normalize.py transport -> row · sessions.py rows -> visits
-│                  store.py SQLAlchemy async · models.py · migrations.py
+│                  history.py identity/readings · episodes.py contributions
+│                  feeding_history.py D4S · store.py SQLAlchemy async · models.py · migrations.py
 ├── media/         pipeline.py decrypt -> remux -> path -> row · stitch.py joins ~4s chunks
 │                  crypto · transcode · layout · retention · go2rtc
 ├── web/           panel.py the application + the whole route table · api/ the JSON handlers
@@ -134,6 +139,32 @@ HA's broker --MQTT--> ha/publisher.py     owns the one connection to it, subscri
 
 `Device.mqtt_connected` picking that transport is load-bearing: publishing to a topic nobody
 subscribes to raises nothing, so a stale `True` does not fail — it swallows the command.
+
+## History and readings
+
+Event reports from either transport are normalized to raw `events` rows. The same SQLite transaction
+updates a device-scoped shared-history report, a D4S feeding contribution when applicable, and a
+confirmed visit or cleaning contribution when supported. A device's `event_id` is a session key;
+its event type distinguishes reports in that session. Readings are sampled from current HTTP state,
+MQTT property reports and event snapshots, with unit, source and reported/estimated provenance.
+They are not inferred from absence or from cached state.
+
+Startup backfills retained events and history in committed batches before the retention sweeper
+starts. Raw Timeline events default to 180 days; shared reports, readings and episode contributions
+default to 365 days and have a separate configurable cap. D4S feeding contributions keep their
+existing policy. Previously deleted or unreported activity cannot be recovered. Backfill can delay
+startup on a large database; a SQLite-consistent backup and the full data directory are needed for
+recovery. See [Persistent history](docs/PERSISTENT_HISTORY.md) for APIs, retention and restore guidance.
+
+`/api/history/events` and `/api/history/readings` filter and page retained records;
+`/api/history-summary` groups observed contributions by local day or month. The panel's Device
+history section uses these APIs alongside the existing session Timeline, while
+`/api/feeding-history` retains the D4S portions view. Event timestamps are receipt times unless a
+contribution explicitly identifies a device occurrence time. Coverage is unknown: bounds and pruning
+observations do not establish completeness. MQTT semantic events remain stored, but only confirmed
+numeric HTTP visit and cleaning reports contribute to the new summaries until MQTT meanings are
+hardware-verified. None of these APIs requires Home Assistant, and they share the panel's access
+controls, including its unauthenticated direct-port behavior.
 
 ## Media
 

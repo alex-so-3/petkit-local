@@ -2,11 +2,9 @@
 
 ## What helps
 
-**A report that your model works.** This one is easy to skip, because nothing is
-wrong. But one person owns one litter box, so every other model in the README is
-inference until somebody says otherwise, and only an owner can change that. *"T4, everything
-works"* is enough to move a model up the table, and issues that report nothing
-wrong are welcome here. There is a
+**A report that your model works.** Reports from device owners help distinguish
+hardware observations from inferred support. Include the model, firmware and
+features tested when possible; a report that nothing is wrong is welcome too. There is a
 [Device report](https://github.com/eduardoribeiro/petkit-home/issues/new?template=device_report.yml)
 template that asks for nothing you would have to go and collect.
 
@@ -20,6 +18,14 @@ Also welcome:
   take effect. Common on models nobody has tested, because their definitions come
   from a client of PetKit's *cloud* API and the cloud's field names are not always
   the device's.
+- **History feedback.** Compare a known device-reported event with the local Timeline or history
+  API, and report the model, firmware, transport and result. History can be incomplete after an
+  outage or retention sweep; MQTT semantic event names are not yet used in visit/cleaning totals.
+  Do not attach raw data until you have reviewed it for secrets.
+
+OpenPaw is the proposed longer-term, manufacturer-independent direction. The current application
+supports PetKit; new manufacturers and adapter interfaces need their own evidence and implementation
+plan. See [the master specification](docs/OPENPAW_MASTER_SPEC.md) and [TODO.md](TODO.md).
 
 ## Before you attach a capture, read it
 
@@ -87,6 +93,10 @@ Please run the tests before opening a PR.
 - **Nothing is written to a device on a guess.** A setting whose value has never
   been observed is left unset rather than given an invented default, because
   `dev_device_info` serves those values straight back to the device.
+- **History is evidence, not a complete log.** Preserve device-scoped deduplication, separate
+  occurrence and receipt times, and make unknown coverage visible. Retained reports can contain
+  sensitive content. See [Persistent history](docs/PERSISTENT_HISTORY.md) for retention, migration
+  and backup behavior.
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) is the map: what each package owns and how
 a device request travels through them. The invariants worth knowing before a
@@ -106,30 +116,29 @@ docker-compose can use, since Compose has no `{arch}` substitution.
 package instead of building the Dockerfile on the user's machine. It pulls
 `<image>:<version>`, taking the version from the same file.
 
-**A push to `main` publishes `dev` and nothing else.** It always points at the
-last commit, which is what makes it useful for trying a change before it ships.
-To pin one particular build, use its digest — `image@sha256:...`, which is
-permanent — rather than adding a tag for it; `org.opencontainers.image.revision`
-on the image says which commit it came from.
-
-The version tag is what the Supervisor pulls, so it is a promise that the
-version is released, and it is cut by a git tag and nothing else.
+An ordinary push to `main` publishes the moving `dev` image. A push that
+introduces an as-yet-untagged `addon/config.yaml` version with a matching,
+non-empty changelog entry also triggers a numbered release. The workflow builds
+the architecture images and assembles their manifest before creating the
+version tag and GitHub Release. To pin a build, use its digest —
+`image@sha256:...`; `org.opencontainers.image.revision` identifies the commit.
 
 `prune-packages.yml` deletes the versions `dev` leaves behind as it moves. It
 runs weekly, and `workflow_dispatch` takes a `dry_run` (on by default) so you
 can see what it would remove first. It never deletes from "untagged" alone: a
 multi-architecture image is a manifest list whose per-platform children are
 themselves untagged, so deleting those would gut the released image. It resolves
-every tag and keeps whatever they reference. The workflow refuses a `v*` tag whose
-version does not match `addon/config.yaml`, because an image under a version the
-Supervisor never asks for is worse than no image.
+every tag and keeps whatever they reference.
 
 A release is therefore:
 
 1. One commit that bumps `addon/config.yaml`, `addon/petkit_local/utils/const.py`
    and `addon/pyproject.toml` together (`tests/test_version.py` checks they
    agree) and adds the `## X.Y.Z` section to `addon/CHANGELOG.md`.
-2. `git tag vX.Y.Z && git push --tags`, which builds and publishes all three.
+2. After review and approval, merge the version change to `main`. The publish
+   workflow builds all three architectures, publishes the version and `latest`
+   image tags, then creates the matching GitHub tag and Release. Check that the
+   workflow and anonymous image pull succeeded; do not create the tag manually.
 
 A package created by a workflow inherits the repository's visibility, so a
 public repo publishes a public package with nothing to click. Verify it anyway

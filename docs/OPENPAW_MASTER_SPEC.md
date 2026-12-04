@@ -1,12 +1,17 @@
 # OpenPaw — Master architecture and implementation specification
-Technical design and coding-agent handover | v2.0 | 2026-12-03 | Proposed, not implemented
+Technical design and coding-agent handover | v2.0 | 2026-12-03 | Future architecture proposed;
+initial shared-history implementation prepared for 2.7.0
 
 ## 1. Mission and scope
 **Open devices. Open homes.** OpenPaw is the working name for a local-first, manufacturer-independent interoperability platform for smart pet devices. OpenPaw owns connectivity, provisioning, protocol translation, capabilities, safety and diagnostics; the user's smart home platform owns the experience. Home Assistant is first-class but optional; generic MQTT, REST and WebSocket interfaces should enable other consumers, including openHAB and Node-RED, subject to validation.
 
 Preserve the existing Python application and all PetKit behaviour. The immediate milestone is shared durable device history, not Petlibro integration. The first multi-brand milestone adds selected Petlibro devices. Sure Petcare and Tuya follow; open hardware and evidence-based Rust evaluation are future work. No consumer mobile app, competing automation engine or proprietary remote cloud. The existing web interface is an administration, provisioning, history and diagnostics console. Initial Petlibro Wi-Fi setup currently requires the official app/account; distinguish local runtime from local provisioning.
 
-This revision supersedes v1.0 and aligns with the master coding-agent brief. All future architecture and release numbers are proposals, not implemented facts. Preserve AGENTS.md protocol constraints; reconcile conflicts against actual code and evidence before edits.
+This revision supersedes v1.0 and aligns with the master coding-agent brief. Shared event/reading
+history, limited episode projections and a Timeline history browser have been implemented for the
+2.7.0 release candidate. The manufacturer-adapter architecture, additional manufacturers and later
+release numbers remain proposals, not implemented facts. Preserve AGENTS.md protocol constraints;
+reconcile conflicts against actual code and evidence before edits.
 
 ## 2. Source baseline and provenance
 - Primary: https://github.com/eduardoribeiro/petkit-home (GPL-3.0).
@@ -14,7 +19,17 @@ This revision supersedes v1.0 and aligns with the master coding-agent brief. All
 - PetKit upstream: https://github.com/alex-so-3/petkit-local.
 - Petlibro references: https://github.com/smcneece/petlibro-local/blob/HEAD/docs/networking.md ; https://github.com/smcneece/petlibro-local/blob/HEAD/docs/devices.md ; https://github.com/smcneece/petlibro-local/blob/HEAD/docs/mqtt-protocol.md .
 
-Last known primary baseline: v2.6.0, commit `3fb38923a445eec0ef577b95fe4187293260dbe0` (2026-12-03); verify local HEAD and unpublished changes. Local repository: `/Users/eduardoribeiro/Developer/Personal/petkit-local`. Read AGENTS.md, README.md, ARCHITECTURE.md, TODO.md, docs/PERSISTENT_HISTORY.md and all relevant docs, including earlier proposals. Agent must resolve and record exact commit SHAs, inspect current AGENTS.md, architecture, tests, licences and deployment files before editing. This specification is based on inspected repository snapshots, not pinned builds. Reconcile any drift explicitly. Preserve MIT copyright and permission notice in imported files/distribution; retain GPL obligations and existing notices. Record source path, SHA, modifications and licence in THIRD_PARTY.md. Verify rights to bundled images/audio separately; omit unverified assets. Never import credentials or personal telemetry from upstream examples.
+Original planning baseline: `main` at commit `3fb38923a445eec0ef577b95fe4187293260dbe0`
+(2026-12-03), which still declared version 2.6.0 but was newer than the v2.6.0 release tag.
+The 2.7.0 release candidate includes the shared-history work in PRs #16–#18; consult the actual
+release tag and current repository state rather than treating that planning SHA as current. Read
+AGENTS.md, README.md, ARCHITECTURE.md, TODO.md, docs/PERSISTENT_HISTORY.md and relevant docs before
+editing. Resolve exact commit SHAs and inspect tests, licences and deployment files for new work.
+This specification is based on inspected repository snapshots, not pinned builds. Reconcile drift
+explicitly. Preserve MIT copyright and permission notice in imported files/distribution; retain GPL
+obligations and existing notices. Record source path, SHA, modifications and licence in THIRD_PARTY.md
+when reuse occurs. Verify rights to bundled images/audio separately; omit unverified assets. Never
+import credentials or personal telemetry from upstream examples.
 
 ## 3. Existing architecture and invariants
 PetKit uses asyncio/aiohttp, embedded aMQTT, outbound aiomqtt to HA, JSON registry, SQLite event history, Jinja/JS UI, media processing via FFmpeg/go2rtc and device patchers. HTTP registration precedes MQTT or HTTP heartbeat; MQTT-active and HTTP heartbeat command paths must not be conflated. Preserve Aliyun HMAC authentication, automatic subscriptions, exact cloud payloads, seven distinct event-code namespaces, BLE parent relay, media and NPU photo behaviour. A stale mqtt_connected flag can swallow commands: test transport freshness rather than treating it as proof of delivery. Preserve existing HTTP command queue semantics but do not extend unsafe replay to Petlibro. Preserve T4 calibration and stale occupancy handling; D4S hopper 2 empty/feed result 4 semantics remain unverified. Read actual code and tests for definitive behaviour.
@@ -108,10 +123,10 @@ Release labels are provisional. Each phase requires its own approved plan and ac
 - [ ] P0.2 Reconcile documentation and TODO, map files/symbols, propose ADRs, risks and small PRs; obtain approval before implementation.
 
 ### Phase 1 — Shared history (2.7.x)
-- [ ] P1.1 Introduce minimal namespaced identity and event/reading contracts; preserve legacy IDs.
-- [ ] P1.2 Extend existing durable history and migrations; preserve D4S summaries, deduplicate and handle corrections/late events.
-- [ ] P1.3 Add device/date/type filtering, pagination, coverage and retention; preserve existing API/UI.
-- [ ] P1.4 Validate migration, restart, DST, HTTP/MQTT ingestion and PetKit regression; document rollback.
+- [x] P1.1 Introduce a minimal namespaced history identity and event/reading contracts; preserve legacy IDs. This is not yet a unified multi-manufacturer registry.
+- [ ] P1.2 Durable history and D4S preservation are implemented, including retry/correction handling for supported reports. Broader episode coverage, old replay versus correction, outage gaps and hardware feedback remain open.
+- [ ] P1.3 Device/date/type filtering, pagination and independent retention are implemented. Coverage stays unknown; outage intervals and richer coverage evidence remain open.
+- [ ] P1.4 Automated migration, restart, DST, HTTP/MQTT ingestion and SQLite backup tests exist. Full deployment restore and physical-device validation remain unverified; see TODO.md and docs/PERSISTENT_HISTORY.md.
 
 ### Phase 2 — Manufacturer abstraction (2.8.x)
 - [ ] P2.1 Define capability, adapter lifecycle, registry and command contracts; thin PetKit wrapper.

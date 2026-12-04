@@ -23,6 +23,11 @@ supported, not a fallback.
 `ARCHITECTURE.md` is the map: what each package owns, and how a device request travels through
 them. Read it first — this file assumes it.
 
+The proposed direction beyond PetKit is [OpenPaw](docs/OPENPAW_MASTER_SPEC.md): a local-first,
+manufacturer-independent bridge, with Home Assistant optional. It is a roadmap, not a claim that
+Petlibro or other manufacturers are implemented. Keep existing package names, device identifiers,
+HA unique IDs, topics, data paths and deployment methods stable until a migration is approved.
+
 Two rules about placement that the map does not make obvious:
 
 - `devices` depends only on `events` and `utils`. "Which entities does this device publish" is an
@@ -52,6 +57,23 @@ Two rules about placement that the map does not make obvious:
 - **`event_id` is a SESSION key** shared by several distinct reports of one visit; it becomes
   `related_event`, and the dedup key is `event_id + event_type` — deduping on `event_id` alone
   loses every report of a session but the last.
+- **History identities are device-scoped.** `events/history.py` namespaces a report by manufacturer,
+  native device ID and `event_uid`; existing numeric device IDs and HA IDs stay unchanged. A retry or
+  correction updates its report and episode in the same store transaction. `events/episodes.py`
+  groups contributions by device, session and activity; do not combine cleaning and toilet reports.
+- **History time and coverage carry uncertainty.** The PetKit normalizers stamp event `ts` at receipt;
+  do not call it occurrence time. `history_episodes` uses a verified device timestamp when available,
+  otherwise labels receipt time. Coverage is unknown even when retained observation bounds exist.
+  Backfill only retained rows, preserve D4S feeding contributions, and never fabricate missing data.
+- **Do not turn unverified MQTT semantics into counts.** MQTT events and readings remain in shared
+  history, but visit and cleaning projections currently accept only confirmed numeric HTTP reports.
+  `codes_for` includes MQTT entries with a default grade that does not prove their meaning on hardware.
+  Reading samples come from the current parsed report; do not re-sample merged stale device state.
+- **Raw events and shared history have separate retention.** Defaults are 180 and 365 days
+  respectively, configurable independently in Setup; a disabled cap means no expiry. Episode
+  contributions use the shared-history cap; D4S feeding contributions keep their existing policy.
+  Do not prune an unprojected source before its durable backfill has committed. History content can
+  contain sensitive device fields; do not copy it into logs or expose it beyond existing panel access.
 - **`petEvent` alone is not a toilet visit** — only `toiletEvent` means the box was used. Code `20`
   is a pet-appeared episode (`petEvent=1`, `toiletEvent=0`, no weight, no cleaning cycle) that the
   app counts under "Pet", never "Toileting".

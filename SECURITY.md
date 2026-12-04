@@ -18,7 +18,7 @@ enough to be worth stating plainly.
 |---|---|
 | Device API (host `80`) | The firmware has no credential to offer beyond an `X-Device` header it also computes itself. Anything on the LAN can talk to it. |
 | Media bucket (host `9000`) | It stands in for Aliyun OSS, whose credentials this app issues to the device. Object keys are containment-checked, so an upload cannot escape the media root — but anyone on the LAN can upload. |
-| Web panel (container `8099`) | Unmapped by default and reached through Home Assistant Ingress, which authenticates. **Map it to a host port and the whole API — device settings, commands, pet records, the patchers — is available with no login.** |
+| Web panel (container `8099`) | Home Assistant Ingress authenticates its users. **Expose the panel directly and the whole API — device settings, commands, pet records, history and patchers — is available with no login.** Standalone deployments must protect access to that port on their network. |
 
 Web Bluetooth provisioning needs a secure context. Serving the panel a second
 time over HTTPS with a self-signed certificate would have given it one, and was
@@ -54,6 +54,20 @@ mode also carries the PetKit account credentials their cloud issues. **Read a
 capture before attaching it to an issue**, and attach only what the question
 needs; `requests.jsonl`, `state_report.jsonl` and `mqtt.jsonl` usually answer it
 on their own.
+
+### History and backups can contain sensitive data
+
+The SQLite database retains event content, which can include media keys or other device-supplied
+details. The shared-history API returns stored event content and is protected only by the panel's
+existing access boundary; it is not a sanitized export. Shared history defaults to 365 days,
+independently of raw Timeline event retention, so a report can remain after its raw event is pruned.
+Read and redact any database, API response or capture before sharing it. Protect backups of the data
+directory, registries, pet photos and separately stored media; they can contain credentials and
+personal information. See [Persistent history](docs/PERSISTENT_HISTORY.md) for retention and backup
+guidance.
+
+OpenPaw's proposed authenticated management API and future manufacturer onboarding are design goals,
+not security controls implemented by the current panel. See the [master specification](docs/OPENPAW_MASTER_SPEC.md).
 
 ### Supported versions
 

@@ -4,11 +4,16 @@ PetKit Home is an independent fork of [PetKit Local](https://github.com/alex-so-
 It is a community project and is not affiliated with or endorsed by PetKit. Existing add-on,
 MQTT, and entity identifiers retain their original names for compatibility.
 
-PetKit's devices route everything through PetKit's servers: the app, the history, the notifications,
-and the video from inside your home. This is a stand-in for those servers that runs on your own
-machine. Your device connects to it the same way it connected to them and behaves the same, except
-that what it records now stays with you. It works with the internet unplugged, and Home Assistant is
-supported but not required.
+PetKit devices normally use PetKit's servers for connected features. PetKit Home stands in for those
+servers on your own machine and keeps received events and media locally. Normal operation can work
+without the manufacturer cloud for supported setups; provisioning and individual features vary by
+device. Home Assistant is supported but not required. Optional proxy mode and user-initiated cloud
+imports contact PetKit when enabled or requested.
+
+The longer-term direction is **OpenPaw**, a proposed local-first bridge for devices from multiple
+manufacturers. Today this repository implements PetKit connectivity; Petlibro, Sure Petcare and
+Tuya support are future work, not current compatibility claims. See the [OpenPaw specification](docs/OPENPAW_MASTER_SPEC.md)
+and [roadmap](TODO.md).
 
 <details>
 <summary><b>📸 Screenshots</b></summary>
@@ -48,15 +53,20 @@ shell commands or a log upload through it.
 
 ## ✨ Features
 
-- **One container, nothing to maintain around it.** Python in a single process. No database server,
-  no web server, no queue. Install it as a Home Assistant app, or `docker compose up`.
-- **Set a device up without the PetKit app at all.** Wi-Fi credentials, the server address and the
-  timezone go over Bluetooth straight from your browser.
+- **One container, nothing to maintain around it.** Python in a single process with embedded HTTP,
+  MQTT and SQLite services. Install the Home Assistant add-on, or use `docker compose up`.
+- **Local provisioning for supported devices.** Wi-Fi credentials, the server address and the
+  timezone can go over Bluetooth from your browser; requirements vary by model and firmware.
 - **The recordings stay on your disk.** It stands in for the cloud's object storage, so the clips
   and snapshots the device uploads are decrypted, converted and filed where Home Assistant's media
   browser can play them, sorted by device and day.
 - **A timeline laid out like the official app.** One card per visit with its video, its waste and
   stool-health photos, and which cat it was, instead of a stream of raw events.
+- **Local device history.** Browse retained event reports and selected timestamped readings by
+  device, date and type in Timeline. Observed daily/monthly toilet and cleaning counts currently
+  use confirmed numeric HTTP reports; MQTT semantic reports remain visible but are excluded from
+  those counts until validated. Coverage is unknown and offline activity may be missing. Retention
+  is configurable independently of raw Timeline events; see [Persistent history](docs/PERSISTENT_HISTORY.md).
 - **Face recognition on the device itself.** Photos you register are pushed to the camera's NPU and
   matched there, so visits are attributed to the right cat without anything leaving your network.
 - **Device patching from the panel.** Certificate trust, local camera streaming and local storage
@@ -311,7 +321,7 @@ the box — useful if you want to add a model, or are just curious.
 - **On-device patchers**: MQTT certificate bypass, local media storage, CA trust, local camera
   streaming, persistent SSH. Each checks the binary really is a MIPS executable and that the device
   has room, before writing anything.
-- **Human-readable event decoding.** Six protocol namespaces, each code carrying its meaning, its
+- **Human-readable event decoding.** Seven protocol namespaces, each code carrying its meaning, its
   evidence grade and the firmware function behind it — so the panel can explain an event instead of
   printing a number.
 
@@ -321,8 +331,8 @@ The protocol invariants a contributor must not break are summarised in
 
 ## 🙌 Contributing
 
-**A report that your model works is worth opening an issue for.** There is exactly one device behind
-the "confirmed working" list, so everything else is inference until an owner says otherwise.
+**A report that your model works is worth opening an issue for.** A device listed as working may
+still have unverified features or firmware-specific differences; model-specific feedback helps.
 
 Captures from a model doing something unexplained, new codenames and entity fixes are all welcome
 too. [CONTRIBUTING.md](CONTRIBUTING.md) covers what each involves, how to develop against this
