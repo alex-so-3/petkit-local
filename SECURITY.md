@@ -69,6 +69,10 @@ guidance.
 OpenPaw's proposed authenticated management API and future manufacturer onboarding are design goals,
 not security controls implemented by the current panel. See the [master specification](docs/OPENPAW_MASTER_SPEC.md).
 
+The working review behind this page, with its findings per area and what was and was not checked, is
+[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md); the proposed optional panel authentication is
+[ADR-0011](docs/adr/0011-optional-panel-authentication.md).
+
 ### Supported versions
 
 The latest release only. This is a single-maintainer project with no backport
