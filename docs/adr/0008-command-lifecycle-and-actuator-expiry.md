@@ -1,0 +1,20 @@
+# ADR-0008 — Command lifecycle and actuator expiry
+
+Status: proposed (2026-12-04; implemented by Phase 2 P2.3 and P2.4)
+
+**Decision.**
+- Every command becomes a `CommandRequest` with a request id and produces a `CommandReceipt` whose
+  state is one of: requested, rejected, queued, sent, acknowledged, confirmed, failed, expired,
+  unknown. A state is set only from evidence that exists for that device: a broker publish is
+  `sent`; a matching `thing/service/{name}_reply` is `acknowledged`; a D4S feed-id echo or a
+  `property/post` echo of the written key is `confirmed`. Nothing else is upgraded.
+- **Actuator commands** (feed, cancel feed, clean, dump, deodorize, water change, start actions)
+  queued for an HTTP heartbeat expire after a configurable TTL (default 60 s). Expired entries are
+  dropped synchronously inside `pop_commands` — no await is added between pop and send, preserving
+  the heartbeat at-most-once invariant — and recorded `expired`. Settings writes keep today's
+  behaviour.
+- No automatic retries of any command.
+
+**Why.** Today a feed queued while a device is offline is delivered at its next heartbeat, possibly
+hours later — a delayed dispense the spec (A06) forbids. And without receipts the panel cannot
+distinguish queued, sent and done, so it implicitly presents an issued command as confirmed.

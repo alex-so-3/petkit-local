@@ -1,6 +1,6 @@
 # OpenPaw — Master architecture and implementation specification
-Technical design and coding-agent handover | v2.0 | 2026-12-03 | Future architecture proposed;
-initial shared-history implementation prepared for 2.7.0
+Technical design and coding-agent handover | v2.1 | 2026-12-04 | Phase 1 shared history released
+in 2.7.0 with recorded limitations; Phase 2 planned (see TODO.md and docs/adr/)
 
 ## 1. Mission and scope
 **Open devices. Open homes.** OpenPaw is the working name for a local-first, manufacturer-independent interoperability platform for smart pet devices. OpenPaw owns connectivity, provisioning, protocol translation, capabilities, safety and diagnostics; the user's smart home platform owns the experience. Home Assistant is first-class but optional; generic MQTT, REST and WebSocket interfaces should enable other consumers, including openHAB and Node-RED, subject to validation.
@@ -119,18 +119,26 @@ No blind command replay, no retained actuator commands, no offline Petlibro queu
 Release labels are provisional. Each phase requires its own approved plan and acceptance gate; do not execute later phases automatically.
 
 ### Phase 0 — Discovery (start here)
-- [ ] P0.1 Record local branch, SHA, version, remotes, dirty state, licences and architecture; run safe baseline tests.
-- [ ] P0.2 Reconcile documentation and TODO, map files/symbols, propose ADRs, risks and small PRs; obtain approval before implementation.
+- [x] P0.1 Record local branch, SHA, version, remotes, dirty state, licences and architecture; run safe baseline tests. (2026-12-04: `main` `f941eea`, 2.7.0, 1817 passed / 1 skipped.)
+- [x] P0.2 Reconcile documentation and TODO, map files/symbols, propose ADRs, risks and small PRs; obtain approval before implementation. (ADRs in docs/adr/; PR sequence in TODO.md.)
 
 ### Phase 1 — Shared history (2.7.x)
+Released in 2.7.0. Closed as implemented and fixture-tested; the open limits below are recorded
+in TODO.md "Phase 1 follow-ups" and do not block Phase 2.
 - [x] P1.1 Introduce a minimal namespaced history identity and event/reading contracts; preserve legacy IDs. This is not yet a unified multi-manufacturer registry.
-- [ ] P1.2 Durable history and D4S preservation are implemented, including retry/correction handling for supported reports. Broader episode coverage, old replay versus correction, outage gaps and hardware feedback remain open.
-- [ ] P1.3 Device/date/type filtering, pagination and independent retention are implemented. Coverage stays unknown; outage intervals and richer coverage evidence remain open.
-- [ ] P1.4 Automated migration, restart, DST, HTTP/MQTT ingestion and SQLite backup tests exist. Full deployment restore and physical-device validation remain unverified; see TODO.md and docs/PERSISTENT_HISTORY.md.
+- [x] P1.2 Durable history and D4S preservation are implemented, including retry/correction handling for supported reports. Open: broader episode coverage, old replay versus correction, outage gaps and hardware feedback.
+- [x] P1.3 Device/date/type filtering, pagination and independent retention are implemented. Open: coverage stays unknown; outage intervals and richer coverage evidence.
+- [x] P1.4 Automated migration, restart, DST, HTTP/MQTT ingestion and SQLite backup tests exist. Open: full deployment restore and physical-device validation; see TODO.md and docs/PERSISTENT_HISTORY.md.
 
 ### Phase 2 — Manufacturer abstraction (2.8.x)
-- [ ] P2.1 Define capability, adapter lifecycle, registry and command contracts; thin PetKit wrapper.
-- [ ] P2.2 Separate smart home discovery from manufacturer logic; preserve HA IDs and test optional HA.
+Preceded by the upstream safety ports (W7H #39, single-hopper #29/#36, time/DST #30/#47, BLE relay
+#60). PR-level detail and status live in TODO.md "Phase 2 delivery sequence".
+- [ ] P2.1 Core contracts in `petkit_local/core/`: identity and relationships, graded capabilities, command request/receipt/state, adapter Protocol and host; import-boundary test.
+- [ ] P2.2 Manufacturer-neutral history: PetKit reading map and identity literals move to `manufacturers/petkit/`; additive episode identity columns.
+- [ ] P2.3 One command-delivery path with receipts; actuator commands expire (ADR-0008); bounded command log, read-only API.
+- [ ] P2.4 Command evidence from `_reply`, D4S feed-id echo and `property/post` echo; W7H deep clean on top.
+- [ ] P2.5 Thin PetKit adapter wrapping existing lifecycle order; read-only `/api/v2` device, capability and command views.
+- [ ] P2.6 Separate smart home discovery from manufacturer logic (`IntegrationSink`); preserve HA IDs with a golden discovery test and test optional HA.
 
 ### Phase 3 — OpenPaw transition (2.9.x)
 - [ ] P3.1 Reconcile vision, roadmap, ADRs, compatibility catalogue and contribution docs.

@@ -1,6 +1,6 @@
 # Durable local history and statistics
 
-## Shared history implementation (unreleased)
+## Shared history implementation (released in 2.7.0)
 
 The existing SQLite database also holds `history_events` and `history_readings`.
 Event reports are copied transactionally when received. At startup a versioned,

@@ -1,6 +1,6 @@
 # PetKit Home — context and roadmap
 
-Snapshot: 2026-12-03, 2.7.0 release candidate. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
+Snapshot: 2026-12-04, 2.7.0 released (`f941eea`); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
 
 ## Context and goals
 
@@ -14,11 +14,12 @@ Fork work already released: 2.2.1 includes local D4S support (upstream [PR #43](
 
 ## Recommended order
 
-1. **Safety and correctness:** review the W7H crash and the D4SH firmware-916 command/patcher report; investigate remaining feeder schedule and time failures, and hardware-verify the released proxy redaction fix.
-2. **Durable local history and diagnostics:** treat local event history, daily/monthly feeding and litter statistics, persistent diagnostic logs and recoverable storage as core features. See [the storage audit and staged design](docs/PERSISTENT_HISTORY.md).
-3. **User-facing fundamentals, in parallel:** start a separately scoped panel redesign, state clarity and pet visibility. Improve D4S/T4 data coverage from evidence. Hardware-verify the proxy settings learning shipped in 2.6.0.
-4. **BLE fountain architecture:** validate integration boundaries and pairing on real hardware before adding transport. Maintain a standalone path.
-5. **Features and remaining compatibility:** assess camera, provisioning, timezone and model-specific improvements below, using hardware owners' priorities.
+1. **Upstream safety and correctness ports (Step 1, before Phase 2):** W7H water-change crash (#39), single-hopper scheduled feeds (#29/#36), device time/DST (#30/#47), BLE relay write sequencing (#60). One small PR each; see [Upstream tracking](#upstream-tracking). Investigate the D4SH firmware-916 command/patcher report and hardware-verify the released proxy redaction fix.
+2. **OpenPaw Phase 2 — manufacturer abstraction (2.8.x):** core contracts, manufacturer-neutral history, one command-delivery path with actuator expiry, command evidence, thin PetKit adapter and an HA integration boundary. See [Phase 2 delivery sequence](#phase-2-delivery-sequence-openpaw-28x).
+3. **Durable history follow-ups:** the [Phase 1 follow-ups](#phase-1-follow-ups-non-blocking) and longer-term reporting below. See [the storage audit and staged design](docs/PERSISTENT_HISTORY.md).
+4. **User-facing fundamentals, in parallel:** start a separately scoped panel redesign, state clarity and pet visibility. Improve D4S/T4 data coverage from evidence. Hardware-verify the proxy settings learning shipped in 2.6.0.
+5. **BLE fountain architecture:** validate integration boundaries and pairing on real hardware before adding transport. Maintain a standalone path.
+6. **Features and remaining compatibility:** assess camera, provisioning, timezone and model-specific improvements below, using hardware owners' priorities.
 
 Ordering is a recommendation, not a claim that all reports are confirmed in this fork. Avoid deploying device-affecting fixes without focused regression and, where possible, hardware checks.
 
@@ -44,14 +45,55 @@ Ordering is a recommendation, not a claim that all reports are confirmed in this
 - [ ] **W7H deep clean:** review [PR #54](https://github.com/alex-so-3/petkit-local/pull/54) / [issue #52](https://github.com/alex-so-3/petkit-local/issues/52): captured Deep Clean, pump-fault reset, stage and result. Sequence after W7H safety work; keep the boiling-water prerequisite visible and result meanings model-specific.
 - [x] **HTTP HA event types:** PR #15 declares numeric HTTP reports per device model using `events/codes.py`, preserving existing entity keys and MQTT event names. Hardware verification remains model-specific.
 
+## Phase 2 delivery sequence (OpenPaw, 2.8.x)
+
+Goal: manufacturer-independent boundaries around the existing PetKit code, with
+no PetKit behaviour change except actuator-command expiry. Architecture
+decisions are in [docs/adr/](docs/adr/). Starts after the Step 1 upstream safety
+ports. Each PR ticks its line here, records fixture/hardware status, and
+refreshes [Upstream tracking](#upstream-tracking). No release without approval.
+
+- [x] **Step 0 — documentation reconciliation:** TODO, persistent-history status, master spec Phase 2 split and ADRs 0001–0009.
+- [ ] **P2.1 Core contracts** (`petkit_local/core/`): `DeviceIdentity` and relationships, `Capability` with support grade, `CommandRequest`/`CommandReceipt`/`CommandState`, `ManufacturerAdapter` Protocol, `DeviceSnapshot`, `AdapterHost`. Import-boundary test: `core/` imports no manufacturer, transport or integration module.
+- [ ] **P2.2 Manufacturer-neutral history:** move the PetKit `READINGS` key map to `manufacturers/petkit/`; history store and episodes receive a `DeviceIdentity` instead of literal `"petkit"`; additive `manufacturer`/`native_id` on `history_episodes` with a named resumable backfill and a pre-2.8 database migration test.
+- [ ] **P2.3 One command-delivery path:** replace the duplicated MQTT-or-queue logic (`ha/command_router.py`, `web/api/_common.py::_deliver`, direct `command_queue.append` sites) with one PetKit delivery service returning a receipt. Actuator commands (feed, cancel, clean, dump, deodorize, water change, start actions) expire after a configurable TTL (default 60 s): dropped synchronously inside `pop_commands` (no added await) and recorded `expired`. Settings writes keep current behaviour. Bounded in-memory command log with read-only API. No retries.
+- [ ] **P2.4 Command evidence:** `thing/service/{name}_reply` matched by device, service and envelope id → `acknowledged` (record only); D4S feed-id echo → `confirmed`; `property/post` echo of a written key → `confirmed`. Anything else stays `sent`/`unknown`. Then port W7H deep clean (upstream #54) on top.
+- [ ] **P2.5 Thin PetKit adapter:** `manufacturers/petkit/adapter.py` wraps the PetKit parts of startup/shutdown in the existing order, lists devices as snapshots (BLE `link_with` and K3 as children), exposes graded capabilities and executes through P2.3. Read-only `/api/v2/devices`, `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities`, `/api/v2/commands/{id}`; no v2 mutations until standalone authentication (Phase 3).
+- [ ] **P2.6 Integration boundary:** move PetKit command builders out of `ha/` (re-export shim kept); `mqtt/`, `http/` and `web/api/` stop importing `ha.*`; `IntegrationSink` Protocol implemented by the HA publisher, null sink without HA. Golden discovery snapshot test proves entity keys, unique IDs, topics and `value_path`s are unchanged; `--no-ha` test.
+- [ ] **Side PR — MQTT 5 refusal** (upstream #41) with 3.1.1 regression tests; independent of the above.
+- [ ] **Phase 2 gate:** full regression green, golden discovery unchanged, boundary and lifecycle-order tests, command lifecycle and TTL tests (A06 by fixture), optional-HA test (A08), no scheduled PetKit contact introduced, ARCHITECTURE/ADRs updated, hardware status recorded. Later: persist the command log (not in Phase 2).
+
+## Upstream tracking
+
+Upstream `alex-so-3/petkit-local` `main` is at `9f86e22` (Release 2.1.0,
+2026-08-12) and is fully merged here; all newer upstream work is in open PRs and
+issues. Last checked: 2026-12-04. Placement follows the plan above; details stay
+in the sections below.
+
+| Upstream item | Status here | Placement |
+|---|---|---|
+| PR #39 W7H `start_action: 5` crash | open | Step 1a — narrow guard, no entity retirement |
+| PR #29 / issue #36 single-hopper `a` | open | Step 1b |
+| PR #30, PR #47 device time / DST | open | Step 1c |
+| PR #60 / issue #59 W5/CTW3 relay writes | open | Step 1d — hardware-verify W5 and CTW3 |
+| PR #54 / issue #52 W7H deep clean | open | P2.4, after Step 1a |
+| PR #41 MQTT 5 refusal | open | Phase 2 side PR |
+| Issue #62 D4SH fw 916, issue #56 `httpd -f` | open | patcher safety; investigate before any change |
+| PR #46 CLI BLE provisioner | open | Phase 3 manufacturer-aware provisioning |
+| PR #24 WebRTC, PR #25 T6 pan | open | deferred, Phase 3+ |
+| Issues #58, #49, #45, #61, #55, #38, #35/#34/#33, #22, #8 | open | evidence gathering; no phase gate |
+| PRs #26, #31, #40, #42, #43, #48; issues #2, #3, #7, #21, #44, #53 | ported (2.2.x–2.6.0) | hardware verification where noted below |
+
 ## Persistent history and diagnostics
 
 ### Phase 1 delivery sequence
 
 Status: the shared-history foundation, episode increment and Timeline browsing
-were merged in PRs #16–#18 for the 2.7.0 release candidate.
-Release status follows the actual GitHub release and image, not this checklist.
-Existing details and longer-term reporting work remain in the sections below.
+were merged in PRs #16–#18 and **released in 2.7.0** (2026-12-04). Phase 1 is
+closed as *implemented, fixture-tested, hardware-unverified*: the remaining
+limitations are recorded in [Phase 1 follow-ups](#phase-1-follow-ups-non-blocking)
+and do not block Phase 2. Existing details and longer-term reporting work remain
+in the sections below.
 
 - [x] **PR 1 — shared-history foundation:** review and finish the current event
   and reading contracts, device-scoped identity, durable SQLite history,
@@ -78,6 +120,17 @@ recorded; merging a foundation PR does not close the milestone. Unavailable
 physical devices do not block release, but their behavior remains unverified
 until user feedback supplies evidence. Release is a separate step requiring
 approval.
+
+### Phase 1 follow-ups (non-blocking)
+
+Recorded limitations of the 2.7.0 history work. They stay open and are scheduled
+alongside Phase 2; none of them is a claim that missing data can be recovered.
+
+- [ ] **Outage intervals:** record periods of lost contact per device so coverage can say "incomplete" instead of always `unknown`.
+- [ ] **Replay versus correction:** a retry without a device-provided revision is treated as the latest report; collect per-model evidence before distinguishing an old replay from a newer correction.
+- [ ] **Large-database startup:** the initial backfill runs before services start; measure on a large real database and make it non-blocking if needed.
+- [ ] **Deployment restore:** full HA backup/restore and standalone volume restore checks (the automated SQLite backup test exists).
+- [ ] **Hardware feedback:** owner T4/D4S history across restart, upgrade and midnight rollover; record results here.
 
 - [ ] **Storage health and backups:** validate actual HAOS and standalone mounts, existing retention overrides and restart/upgrade/restore behavior. Document paths and safe SQLite backups; surface write failures, free space and retention. The event database, captures and telemetry checkpoint already live under `/data`, but the live activity ring is volatile and application stdout retention is deployment-dependent. See [audit](docs/PERSISTENT_HISTORY.md).
 - [ ] **Durable historical projections:** preserve per-episode contributions and daily/monthly aggregates independently of raw event retention. Backfill retained events, handle late reports, duplicate retries, corrections, local-day/DST boundaries and restart transactionally; mark periods incomplete when history is missing. Preserve existing database, registry and user retention settings.
