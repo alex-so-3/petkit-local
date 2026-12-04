@@ -16,3 +16,4 @@ not yet implemented) or `superseded`.
 | [0007](0007-three-mqtt-roles.md) | Three MQTT roles stay separate | accepted |
 | [0008](0008-command-lifecycle-and-actuator-expiry.md) | Command lifecycle and actuator expiry | accepted |
 | [0009](0009-backward-compatible-identifiers.md) | Backward-compatible identifiers | accepted |
+| [0010](0010-mcp-server.md) | MCP server for agent diagnostics and issue registry | proposed |

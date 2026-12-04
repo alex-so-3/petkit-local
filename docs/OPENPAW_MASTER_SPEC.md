@@ -138,11 +138,14 @@ Preceded by the upstream safety ports (W7H #39, single-hopper #29/#36, time/DST 
 - [ ] P2.3 One command-delivery path with receipts; actuator commands expire (ADR-0008); bounded command log, read-only API.
 - [ ] P2.4 Command evidence from `_reply`, D4S feed-id echo and `property/post` echo; W7H deep clean on top.
 - [ ] P2.5 Thin PetKit adapter wrapping existing lifecycle order; read-only `/api/v2` device, capability and command views.
-- [ ] P2.6 Separate smart home discovery from manufacturer logic (`IntegrationSink`); preserve HA IDs with a golden discovery test and test optional HA.
+- [x] P2.6 Separate smart home discovery from manufacturer logic: builders moved out of `ha/`, HA discovery pinned by a golden test. `IntegrationSink` and a `--no-ha` boot test deliberately not done (see TODO).
+- [ ] P2.7 MCP server, Tier 1 (read-only diagnostics, local stdio). See section 19; needs no authentication change.
 
-### Phase 3 — OpenPaw transition (2.9.x)
+### Phase 3 — OpenPaw transition (2.10.x)
 - [ ] P3.1 Reconcile vision, roadmap, ADRs, compatibility catalogue and contribution docs.
 - [ ] P3.2 Review standalone auth and public MQTT/API contracts; plan backward-compatible branding without changing package/add-on IDs or storage paths.
+- [ ] P3.3 MCP server, Tier 2: local issue registry, protocol-gap detectors and coding-agent prompt generation, with injection and redaction fixtures; shares the redacted support bundle.
+- [ ] P3.4 MCP server: authenticated HTTP transport and Tier 3 (allow-listed settings writes, out-of-band approval, audit, panel-only kill switch), per capability and only after hardware verification of its command path.
 
 ### Phase 4 — Petlibro (3.0.x)
 - [ ] P4.1 Pin upstream and verify licences; synthetic broker/auth/port interoperability spike.
@@ -210,3 +213,6 @@ Open hardware: ESPHome-compatible load cells, fountain/hopper/bowl scales, pet s
 
 ## 18. Documentation and governance
 Maintain current ARCHITECTURE.md separately from proposed ARCHITECTURE_V2.md. Reconcile VISION.md, ROADMAP.md, MANUFACTURER_ADAPTERS.md, DEVICE_CAPABILITIES.md, DEVICE_COMPATIBILITY.md, SAFETY.md, SECURITY.md, MIGRATION.md, PERSISTENT_HISTORY.md, ADRs and research notes with existing files; avoid duplication. Preserve AGENTS.md and upstream attribution. Do not rename remote repository, add-on slug, Docker images, package namespace, MQTT topics or storage paths without approved migration. Do not create remote issues or releases without approval. Use small reviewable PRs and report actual test results, risks and rollback at every gate.
+
+## 19. Agent access (MCP server)
+Proposed, not implemented; see [MCP_SERVER.md](MCP_SERVER.md) and ADR-0010. An optional MCP server is an integration-layer consumer, like Home Assistant and `/api/v2`: it reads shared contracts, never PetKit payloads, and adds no way to send a device frame. Tier 1: read-only diagnostics over a local stdio process (devices, receipts, history, diagnostics, protocol-gap and stuck-command candidates). Tier 2: a local issue registry that links evidence and generates coding-agent prompts as local drafts. Tier 3: allow-listed settings writes through the existing command path, dry run first, approved out of band by a human, audited, with a panel-only kill switch; actuators off by default. Never exposed: proxy/capture toggles, patchers, firmware/OTA, provisioning, pairing, credentials, raw commands, cloud fetches. Device-originated text is untrusted input to the agent. Network-reachable MCP waits for the Phase 3 standalone authentication gate.

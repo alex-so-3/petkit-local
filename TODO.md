@@ -87,6 +87,22 @@ in the sections below.
 | Issues #58, #49, #45, #61, #55, #38, #35/#34/#33, #22, #8 | open | evidence gathering; no phase gate |
 | PRs #26, #31, #40, #42, #43, #48; issues #2, #3, #7, #21, #44, #53 | ported (2.2.x–2.6.0) | hardware verification where noted below |
 
+## MCP server and agent-assisted diagnostics
+
+Proposed 2026-12-04; design in [docs/MCP_SERVER.md](docs/MCP_SERVER.md), decision in
+[ADR-0010](docs/adr/0010-mcp-server.md). An optional integration-layer consumer: it reads `/api/v2`,
+receipts, history and diagnostics, and adds no way to send a device frame. Never exposed: proxy and
+capture toggles (panel-only), patchers, firmware/OTA, provisioning, pairing, credentials, raw
+commands, cloud fetches. Device-originated text is untrusted input to the agent.
+
+- [ ] **Tier 1: read-only diagnostics (local stdio, no auth change):** `list_devices`, `get_device`, `get_device_health`, `list_commands`/`get_command`, `query_history`, `get_history_summary`, `get_diagnostics`, `list_captures`/`read_capture`, `get_environment`, plus candidate finders `find_protocol_gaps` and `find_stuck_commands` that report evidence, not conclusions. Optional dependency kept out of the add-on image. Tests: unknown stays `null`; a test lists registered tools and fails on an unexpected one.
+- [ ] **Injection and redaction fixtures:** device names, SSIDs and payload strings carrying instructions or fake tool calls must come out inside labelled untrusted blocks; planted secrets must not appear in any tool result or generated prompt. Needed before any tier that builds prompts.
+- [ ] **Redacted support bundle and diagnostics filtering** (shared with the items under Operational diagnostics): the data Tier 1 and 2 will surface.
+- [ ] **Tier 2: issue registry and prompt generation:** additive table (source `agent`/`user`/`rule`, evidence as references only, hypothesis labelled), `generate_fix_prompt` with the AGENTS.md invariants for the issue's area, likely files and guarding tests, and `export_issue_draft` at a stated redaction level. Detectors (stuck receipts, MQTT/HTTP liveness disagreement, unknown or ungraded codes, entities with no value, timezone mismatch, repeated broker auth failures) create candidates only. Nothing is posted to GitHub by a tool.
+- [ ] **Authenticated transport (needs Phase 3 standalone auth):** optional streamable-HTTP endpoint behind a scoped bearer token, off by default.
+- [ ] **Tier 3: allow-listed settings writes, per capability:** dry run first, one-time token approved in the panel (not by the requesting agent), per-call approval for any actuator, audited in diagnostics, panel-only kill switch. Only after the capability's command path is hardware-verified.
+- [ ] **Open questions to settle first:** MCP SDK and transport versions; stdio server in this repository or its own package; hand-maintained or generated file-to-test map for prompts; approvals as HA notification or panel only.
+
 ## Persistent history and diagnostics
 
 ### Phase 1 delivery sequence
