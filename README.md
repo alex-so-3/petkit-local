@@ -93,7 +93,8 @@ shell commands or a log upload through it.
 ## 🐈 Supported devices
 
 **Confirmed working.** Somebody has run one of these against this and said what happened. Every
-other model below is inference until the same is true of it.
+other model below is inference until the same is true of it. The per-model detail (link, firmware
+seen, known issues) is in the [device compatibility catalogue](docs/DEVICE_COMPATIBILITY.md).
 
 | Product | Codename | Camera | On-device AI |
 |---|---|---|---|
