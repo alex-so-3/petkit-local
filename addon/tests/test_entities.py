@@ -67,8 +67,10 @@ EXPECTED_ENTITY_COUNTS = {
     # and added selected_sound number + play_sound button. Net +6.
     "d4h": 57, "d4sh": 61,
     # w7h -1 on 2026-12-04: Water Change retired; it sent start_action 5, which
-    # crashes the device (upstream PR #39).
-    "w4": 24, "w5": 24, "ctw2": 24, "ctw3": 24, "w7h": 83,
+    # crashes the device (upstream PR #39). +5 the same day: the deep clean and
+    # pump-reset buttons and the deep-clean stage, last-run and result sensors
+    # (upstream PR #54).
+    "w4": 24, "w5": 24, "ctw2": 24, "ctw3": 24, "w7h": 88,
     "k2": 12, "k3": 12,
 }
 

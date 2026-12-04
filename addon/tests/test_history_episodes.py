@@ -5,6 +5,8 @@ import time
 from datetime import datetime
 
 import pytest
+
+from petkit_local.manufacturers.petkit.readings import record_petkit_readings
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -172,7 +174,7 @@ async def test_summary_filters_local_day_and_reports_unknown_coverage(event_stor
 
 async def test_retention_records_known_pruned_observations(event_store):
     await event_store.upsert_event(report("visit:10", "10", 100, {}, "toilet_visit"))
-    await event_store.record_readings(1, "t5", {"sandPercent": 40}, "http", 120)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 40}, "http", 120)
     await event_store.prune_shared_history(200)
     bounds = await event_store.history_observed_bounds(1)
     assert bounds["status"] == "unknown"
@@ -199,3 +201,57 @@ async def test_daily_summary_obeys_dst_boundaries(event_store):
         else:
             os.environ["TZ"] = original
         time.tzset()
+
+
+async def test_episodes_carry_identity_and_keep_their_2_7_keys(tmp_path):
+    """The episode key is persisted; making it identity-driven must not change
+    it for PetKit, or every 2.7.0 contribution would be duplicated."""
+    import json
+    from petkit_local.events.episodes import episode_from_report
+
+    store = EventStore(tmp_path / "db.sqlite")
+    try:
+        await store.upsert_event(report("visit:10", "10", 1800000000, {}, "toilet_visit"))
+        (episode,) = await store.history_episodes(1, 0, 4102444800)
+        assert json.loads(episode["key"])[:3] == ["petkit", "1", "toilet_visit"]
+        with sqlite3.connect(tmp_path / "db.sqlite") as db:
+            row = db.execute("SELECT manufacturer, native_id FROM history_episodes").fetchone()
+        assert row == ("petkit", "1")
+    finally:
+        await store.close()
+    # A PetKit code means nothing on another manufacturer's report.
+    other = {"key": "k", "manufacturer": "petlibro", "native_id": "x", "device_id": 1,
+             "device_type": "t5", "event_type": "10", "event_kind": "toilet_visit",
+             "source": "http", "received_at": 1.0, "content_json": "{}"}
+    assert episode_from_report(other) is None
+
+
+async def test_a_2_7_database_gains_episode_identity_on_upgrade(tmp_path):
+    path = tmp_path / "old.db"
+    store = EventStore(path)
+    await store.upsert_event(report("visit:10", "10", 1800000000, {}, "toilet_visit"))
+    await store.close()
+    with sqlite3.connect(path) as db:  # the 2.7.0 shape: no identity columns
+        db.execute("ALTER TABLE history_episodes DROP COLUMN manufacturer")
+        db.execute("ALTER TABLE history_episodes DROP COLUMN native_id")
+    store = EventStore(path)
+    try:
+        assert len(await store.history_episodes(1, 0, 4102444800)) == 1
+    finally:
+        await store.close()
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT manufacturer, native_id FROM history_episodes").fetchall() \
+            == [("petkit", "1")]
+
+
+async def test_readings_are_keyed_by_identity_not_by_petkit(event_store):
+    from petkit_local.core.identity import DeviceIdentity
+
+    other = DeviceIdentity("petlibro", "ABC")
+    reading = [("water.level", 50.0, "%", "reported")]
+    await event_store.record_readings(other, 1, "plwf106", reading, "mqtt", 100)
+    await event_store.record_readings(other, 1, "plwf106", reading, "mqtt", 200)  # unchanged
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 50}, "http", 300)
+    rows = await event_store.query_history("readings", device_id=1, limit=10)
+    assert sorted((r["manufacturer"], r["native_id"]) for r in rows) == [
+        ("petkit", "1"), ("petlibro", "ABC")]

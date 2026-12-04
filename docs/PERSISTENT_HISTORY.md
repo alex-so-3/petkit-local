@@ -23,7 +23,7 @@ Fresh HTTP state reports, MQTT property reports and event snapshots sample
 supported readings when they change and at least once per 24 hours while
 reports continue. Samples carry receipt time, source, unit and `reported` or
 `estimated` provenance. N50 and N60 countdowns are estimates; filter days are
-device-reported when present. Missing values are not stored as zero. These are
+device-reported when present. Missing values are not stored as zero. Which PetKit fields become readings is defined in `manufacturers/petkit/readings.py`; the store only receives finished readings keyed by `(manufacturer, native_id)`, and episodes carry the same identity (filled in for 2.7.0 rows at startup). These are
 observations, not evidence that no change occurred between reports. Older
 snapshots are not backfilled as readings and offline gaps remain unknown.
 The initial backfill runs before services start in committed batches; large

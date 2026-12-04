@@ -17,6 +17,7 @@ from typing import Any
 
 from aiohttp import web
 
+from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.base import Device, split_bucket_authority
 from petkit_local.http.proxy import resolve_upstream
 from petkit_local.utils.coerce import to_int
@@ -96,38 +97,20 @@ async def _json_body(request: web.Request) -> dict[str, Any]:
 
 async def _deliver(hub, bridge, d, suffix: str, envelope: Any,
                    transport: str = "auto") -> web.Response:
-    """Send one already-built envelope, by whichever transport is live.
+    """Send one already-built envelope through the PetKit delivery path.
 
-    Shared by every panel write rather than copied per endpoint: the fallback
-    from MQTT to the heartbeat queue is the part that must not diverge. A failed
-    publish is not an error to the caller — the device picks the command up on
-    its next poll either way — so `delivered` reports what actually happened.
+    `delivered` reports what actually happened (`mqtt` or `heartbeat-queue`);
+    `request_id` names the receipt `GET /api/commands/{id}` follows, and
+    `state` is where it stands now -- `sent` or `queued`, never "done".
     """
-    if transport == "auto":
-        mqtt_live = d.mqtt_connected and bridge is not None and getattr(bridge, "_client", None)
-        transport = "mqtt" if mqtt_live else "heartbeat"
-
-    if transport == "mqtt" and bridge is not None and getattr(bridge, "_client", None):
-        try:
-            await bridge.publish_to_device(d, suffix, envelope)
-            delivered = "mqtt"
-        except Exception as e:
-            log.warning("panel: MQTT publish failed for device %d, queuing for heartbeat: %s",
-                        d.petkit_id, e)
-            if isinstance(envelope, dict):
-                envelope["_service_suffix"] = suffix
-            d.command_queue.append(envelope)
-            delivered = "heartbeat-queue"
-    else:
-        if isinstance(envelope, dict):
-            envelope["_service_suffix"] = suffix
-        d.command_queue.append(envelope)
-        delivered = "heartbeat-queue"
-
-    params = envelope.get("params", envelope) if isinstance(envelope, dict) else envelope
-    hub.record_command(d.petkit_id, delivered, f"{suffix} {json.dumps(params)[:80]}")
-    clean = {k: v for k, v in envelope.items() if k != "_service_suffix"} if isinstance(envelope, dict) else envelope
-    return web.json_response({"ok": True, "delivered": delivered, "suffix": suffix, "envelope": clean})
+    receipt = await deliver(d, suffix, envelope, bridge=bridge, hub=hub,
+                            transport=transport)
+    clean = ({k: v for k, v in envelope.items() if not k.startswith("_")}
+             if isinstance(envelope, dict) else envelope)
+    return web.json_response({"ok": True, "delivered": receipt.transport,
+                              "suffix": suffix, "envelope": clean,
+                              "request_id": receipt.request_id,
+                              "state": str(receipt.state)})
 
 
 async def _pets_by_id(request: web.Request) -> dict[int, dict[str, Any]]:

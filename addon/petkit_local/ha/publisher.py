@@ -38,7 +38,7 @@ from petkit_local.ha.entities.pet import PET_SENSORS
 from petkit_local.ha.discovery import build_discovery_payload, discovery_topic
 from petkit_local.devices.state_parsers import apply_consumable_state
 from petkit_local.events.normalize import MQTT_ENVELOPE_KEYS
-from petkit_local.ha.commands import LOCAL_DEFAULTS
+from petkit_local.manufacturers.petkit.commands import LOCAL_DEFAULTS
 from petkit_local.utils.jsonio import read_bytes
 
 if TYPE_CHECKING:

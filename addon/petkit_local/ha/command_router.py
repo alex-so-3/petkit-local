@@ -19,8 +19,10 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, AsyncIterable, Iterable
 
+from petkit_local.manufacturers.petkit.delivery import deliver
 from petkit_local.devices.ble import ble_command_for
-from petkit_local.ha.commands import Refused, handle_ha_command
+from petkit_local.ha.commands import handle_ha_command
+from petkit_local.devices.base import Refused
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.logtext import excerpt
 
@@ -290,20 +292,14 @@ class CommandRouter:
         # MQTT session, else queue for the next HTTP heartbeat poll.
         if result:
             service_suffix, mqtt_payload = result
-            device_on_mqtt = self._command_sink is not None and device.mqtt_connected
-            if device_on_mqtt:
-                try:
-                    await self._command_sink.publish_to_device(device, service_suffix, mqtt_payload)
-                except Exception as e:
-                    log.warning("MQTT delivery failed for device %d, queuing for heartbeat: %s", device_id, e)
-                    if isinstance(mqtt_payload, dict):
-                        mqtt_payload["_service_suffix"] = service_suffix
-                    device.command_queue.append(mqtt_payload)
-            else:
-                log.info("Device %d not on MQTT, queuing command for HTTP heartbeat", device_id)
-                if isinstance(mqtt_payload, dict):
-                    mqtt_payload["_service_suffix"] = service_suffix
-                device.command_queue.append(mqtt_payload)
+            receipt = await deliver(device, service_suffix, mqtt_payload,
+                                    bridge=self._command_sink,
+                                    transport="mqtt" if (self._command_sink is not None
+                                                         and device.mqtt_connected)
+                                    else "heartbeat")
+            if receipt.transport == "heartbeat-queue":
+                log.info("Device %d not reachable over MQTT, queued command for HTTP heartbeat",
+                         device_id)
 
         # Reflect optimistic state and persist.
         self._registry.mark_dirty()

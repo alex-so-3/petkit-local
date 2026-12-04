@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- New read-only, versioned API: `GET /api/v2/devices`,
+  `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities` and
+  `/api/v2/commands/{id}`, with ids like `petkit:123`. An unknown online state
+  is `null`, never `false`, and BLE accessories name the parent that relays
+  them. Nothing on v2 changes a device. The existing `/api/*` routes are
+  unchanged.
+- W7H: Deep Clean (`start_action: 4`) and Reset Circulation Pump buttons, plus
+  Deep Clean Stage, Last Deep Clean and Last Deep Clean Result sensors, from
+  the official app's capture (upstream PR #54 / issue #52). The panel asks for
+  confirmation and says that boiling water must be poured in; without it the
+  run aborts and latches a pump fault that Reset Circulation Pump clears. A
+  queued Deep Clean expires like any other actuator command.
+- Command receipts now use evidence the devices already send: a matching
+  MQTT `_reply` marks a command `acknowledged` (received, effect unproven); a
+  feed report echoing our feed id with a dispensed amount marks it
+  `confirmed` (zero dispensed stays `acknowledged`, with the result); a
+  `property/post` showing the written value marks a settings write
+  `confirmed`. Nothing is inferred beyond that.
+- Every command now goes through one delivery path that records a receipt
+  (`queued`, `sent`, `expired`; MQTT stops at `sent`, because the broker
+  reports nothing more). The panel's command response adds `request_id` and
+  `state`, and `GET /api/commands` / `/api/commands/{id}` show recent receipts
+  (in memory, read-only).
+- A feed, cancel-feed or `start` action (clean, dump, deodorize, W7H jobs)
+  waiting for an HTTP device's next poll is dropped after 60 seconds instead of
+  running whenever the device returns. Settings writes are unaffected.
+
 ## 2.8.0
 
 - W5/CTW3 behind a relay parent: writes now wait for the parent's

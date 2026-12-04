@@ -48,7 +48,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from petkit_local.devices.base import TIMEZONE_PUSHED_KEY
-from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
+from petkit_local.manufacturers.petkit.delivery import deliver
+from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
 from petkit_local.utils.coerce import to_float
 from petkit_local.utils.const import DEVICE_TYPES_TIMEZONE_PROPERTY_SET
 from petkit_local.utils.timeutil import offset_hours_for_locale
@@ -155,24 +156,10 @@ async def push_timezone(device: Device, bridge: Any, hub: EventHub | None,
     value = device.timezone_offset if offset is None else offset
     text = f"{value:g}"
     envelope = make_mqtt_property_set({"timezone": text})
-    mqtt_live = (device.mqtt_connected and bridge is not None
-                 and getattr(bridge, "_client", None))
-    delivered = "mqtt"
-    if mqtt_live:
-        try:
-            await bridge.publish_to_device(device, PROPERTY_SET_SUFFIX, envelope)
-        except Exception as exc:  # noqa: BLE001 - transport failure is not a rejection
-            log.warning("timezone push failed for device %d: %s", device.petkit_id, exc)
-            mqtt_live = False
-    if not mqtt_live:
-        envelope["_service_suffix"] = PROPERTY_SET_SUFFIX
-        device.command_queue.append(envelope)
-        delivered = "heartbeat-queue"
+    receipt = await deliver(device, PROPERTY_SET_SUFFIX, envelope, bridge=bridge,
+                            hub=hub, log_summary=f"{PROPERTY_SET_SUFFIX} timezone={text}")
     device.config[TIMEZONE_PUSHED_KEY] = value
-    if hub is not None:
-        hub.record_command(device.petkit_id, delivered,
-                           f"{PROPERTY_SET_SUFFIX} timezone={text}")
-    return delivered
+    return receipt.transport or "heartbeat-queue"
 
 
 async def sync_timezones(registry: DeviceRegistry, bridge: Any,

@@ -28,7 +28,7 @@ from petkit_local.devices.state_parsers import (
     apply_consumable_state, normalize_property_params, parse_state_report,
 )
 from petkit_local.events.normalize import clear_completed_t4_calibration
-from petkit_local.events.history import record_report_readings
+from petkit_local.manufacturers.petkit.readings import record_report_readings
 from petkit_local.http.handlers._common import device_id, request_device
 from petkit_local.utils.capture import capture_record
 from petkit_local.utils.const import DEVICE_TYPES_STATE_REPORT_LOCAL_TIME

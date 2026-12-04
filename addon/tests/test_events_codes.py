@@ -231,7 +231,7 @@ def test_the_start_action_table_is_not_a_whitelist():
     for real_but_absent in (2, 9, 10):
         assert real_but_absent not in codes.LITTER_START_ACTIONS
 
-    from petkit_local.ha import commands
+    from petkit_local.manufacturers.petkit import commands
     for key in ("deodorize", "maintenance_start", "reset_n60"):
         assert key in commands.LITTER_ACTIONS, (
             f"{key} still has to work, so nothing gates on the tap table")

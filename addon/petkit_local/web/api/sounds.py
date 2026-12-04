@@ -23,7 +23,7 @@ from typing import Any
 
 from aiohttp import web
 
-from petkit_local.ha.commands import make_mqtt_property_set, store_setting, _envelope
+from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set, store_setting, _envelope
 from petkit_local.web.api._common import _device_or_404, _deliver, _refuse
 
 log = logging.getLogger(__name__)

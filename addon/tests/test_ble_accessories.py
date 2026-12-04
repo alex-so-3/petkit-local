@@ -1284,7 +1284,7 @@ def test_the_refused_a_write_raises_is_the_one_the_panel_catches():
     the other."""
     from petkit_local.devices.base import Refused as Base
     from petkit_local.devices.ble import Refused as Ble
-    from petkit_local.ha.commands import Refused as Ha
+    from petkit_local.devices.base import Refused as Ha
 
     assert Ble is Ha is Base
 

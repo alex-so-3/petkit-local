@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import (
 from petkit_local.events import codes
 from petkit_local.events.episodes import episode_from_report
 from petkit_local.events.feeding_history import episode_key, feeding_episode
-from petkit_local.events.history import DeviceIdentity, event_key, readings_from_state
+from petkit_local.events.history import DeviceIdentity, event_key
 from petkit_local.events.models import (Base, BlockedAttempt, EpisodeBackfill, Event, FeedingEpisode,
                                         HistoryCoverage, HistoryEpisode, HistoryEvent, HistoryMigration,
                                         HistoryReading, Media, Pet, PetFace)
@@ -55,8 +55,15 @@ _NO_SYNC = {"synchronize_session": False}
 
 # Columns added after the first release — SQLite has no "ADD COLUMN IF NOT
 # EXISTS", so `_migrate` adds any that a pre-existing database is missing.
+#: The raw `events` table is the PetKit timeline: every row in it came from a
+#: PetKit device, so its rows project into shared history under this
+#: manufacturer. A second manufacturer projects into history through its own
+#: adapter, not through this table (ADR-0004).
+RAW_EVENTS_MANUFACTURER = "petkit"
+
 _ADDED_COLUMNS = {
     "events": {"parent_event": "TEXT", "pet_ref": "INTEGER"},
+    "history_episodes": {"manufacturer": "TEXT", "native_id": "TEXT"},
     "media": {"stitch_state": "TEXT"},
     "pets": {"device_pet_ids_json": "TEXT"},
 }
@@ -205,6 +212,13 @@ class EventStore:
                     await conn.exec_driver_sql(
                         f"ALTER TABLE {table} ADD COLUMN {name} {coltype}")
                     log.info("Migrated %s: added column %s", table, name)
+        # Episodes written by 2.7.0 carry no identity. Every one of them was
+        # projected from the raw PetKit timeline, so this is a fact, not a
+        # guess; idempotent, and cheap once nothing is left to fill.
+        await conn.exec_driver_sql(
+            "UPDATE history_episodes SET manufacturer = ?, "
+            "native_id = CAST(device_id AS TEXT) WHERE manufacturer IS NULL",
+            (RAW_EVENTS_MANUFACTURER,))
 
     async def _migrate_legacy_faces(self) -> None:
         """Carry a pre-`pet_faces` single photo into the new table.
@@ -325,7 +339,7 @@ class EventStore:
 
     @staticmethod
     async def _save_history_event(session: AsyncSession, event: Event) -> None:
-        identity = DeviceIdentity("petkit", str(event.device_id))
+        identity = DeviceIdentity(RAW_EVENTS_MANUFACTURER, str(event.device_id))
         key = event_key(identity, event.event_uid, event.id)
         entry = await session.get(HistoryEvent, key)
         # Current PetKit normalizers stamp ts on receipt; they do not establish
@@ -446,23 +460,32 @@ class EventStore:
             if len(rows) < batch_size:
                 return processed
 
-    async def record_readings(self, device_id: int, device_type: str, state: dict,
+    async def record_readings(self, identity: DeviceIdentity, device_id: int,
+                              device_type: str,
+                              readings: list[tuple[str, float, str, str]],
                               source: str, observed_at: float | None = None) -> None:
-        """Sample changes in values actually present in a fresh report."""
-        readings = readings_from_state(state)
+        """Sample changes among readings a manufacturer extracted from a fresh report.
+
+        `readings` is `(reading id, value, unit, provenance)` per value actually
+        present; extracting them is the manufacturer's job
+        (`manufacturers/petkit/readings.py`), so no native field name reaches here.
+        """
         if not readings:
             return
         timestamp = time.time() if observed_at is None else observed_at
         async with self._write() as session:
             for kind, value, unit, provenance in readings:
                 previous = await session.scalar(select(HistoryReading).where(
-                    HistoryReading.manufacturer == "petkit", HistoryReading.device_id == device_id,
+                    HistoryReading.manufacturer == identity.manufacturer,
+                    HistoryReading.native_id == identity.native_id,
+                    HistoryReading.device_id == device_id,
                     HistoryReading.reading_type == kind).order_by(
                         HistoryReading.observed_at.desc(), HistoryReading.id.desc()).limit(1))
                 if (previous is not None and previous.value == value and
                         timestamp - previous.observed_at < 86400):
                     continue
-                session.add(HistoryReading(manufacturer="petkit", native_id=str(device_id), device_id=device_id,
+                session.add(HistoryReading(manufacturer=identity.manufacturer,
+                    native_id=identity.native_id, device_id=device_id,
                     device_type=device_type, reading_type=kind, observed_at=timestamp,
                     value=value, unit=unit, source=source, provenance=provenance))
 

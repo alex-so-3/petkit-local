@@ -37,6 +37,13 @@ from petkit_local.utils.timeutil import local_offset_hours, offset_hours_for_loc
 TIMEZONE_PUSHED_KEY = "timezone_pushed"
 
 
+#: Private keys `manufacturers/petkit/delivery.py` puts on a queued envelope:
+#: its receipt's id, and the epoch after which it must not be sent. Stripped by
+#: `Device.pop_commands_detailed` before anything reaches the device.
+REQUEST_ID_KEY = "_request_id"
+EXPIRES_AT_KEY = "_expires_at"
+
+
 class Refused(ValueError):
     """The write was understood and rejected, and nothing was changed.
 
@@ -395,16 +402,47 @@ class Device:
         """
         return real_host or self.aliyun_mqtt_host
 
-    def pop_commands(self) -> list[Any]:
-        """Drain the queue and return everything in it, oldest first.
+    def pop_commands(self, now: float | None = None) -> list[Any]:
+        """Drain the queue and return what may still be sent, oldest first.
 
         Destructive on purpose: the heartbeat response is the only delivery
         attempt a command gets, so leaving entries behind would re-send them on
-        every subsequent poll.
+        every subsequent poll. See `pop_commands_detailed` for what was dropped.
         """
+        return self.pop_commands_detailed(now)[0]
+
+    def pop_commands_detailed(self, now: float | None = None
+                              ) -> tuple[list[Any], list[str], list[str]]:
+        """Drain the queue: `(commands to send, their request ids, expired ids)`.
+
+        An entry whose `EXPIRES_AT_KEY` has passed is dropped, never sent — an
+        actuator command that waited out its deadline (ADR-0008). The private
+        bookkeeping keys are stripped from what is returned. Synchronous and
+        await-free: the heartbeat calls this between the pop and its reply.
+        """
+        now = time.time() if now is None else now
         cmds = list(self.command_queue)
         self.command_queue.clear()
-        return cmds
+        keep: list[Any] = []
+        sent: list[str] = []
+        expired: list[str] = []
+        for cmd in cmds:
+            if not isinstance(cmd, dict) or (
+                    REQUEST_ID_KEY not in cmd and EXPIRES_AT_KEY not in cmd):
+                keep.append(cmd)
+                continue
+            request_id = cmd.get(REQUEST_ID_KEY)
+            deadline = to_float(cmd.get(EXPIRES_AT_KEY), None)
+            clean = {k: v for k, v in cmd.items()
+                     if k not in (REQUEST_ID_KEY, EXPIRES_AT_KEY)}
+            if deadline is not None and now >= deadline:
+                if isinstance(request_id, str):
+                    expired.append(request_id)
+                continue
+            keep.append(clean)
+            if isinstance(request_id, str):
+                sent.append(request_id)
+        return keep, sent, expired
 
     def note_state_update(self, when: float | None = None) -> None:
         """Stamp fresh device-originated telemetry without changing liveness."""

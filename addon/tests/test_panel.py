@@ -17,7 +17,7 @@ from petkit_local.config import PANEL_LIVE_KEYS
 from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.devices.ble import BLERegistry
 from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import ALL_ACTIONS
+from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 from petkit_local.web.hub import EventHub
 from petkit_local.web.api.settings import LIVE_SETTINGS
 from petkit_local.web.panel import create_panel_app
@@ -455,7 +455,7 @@ async def test_action_and_entity_forms_have_the_same_side_effects(monkeypatch):
     """
     # Feed IDs include the current second and are part of the command params.
     # Hold them constant so crossing a second between requests cannot fail this test.
-    monkeypatch.setattr("petkit_local.ha.commands._feed_id", lambda: "r_20261130_123_123-1")
+    monkeypatch.setattr("petkit_local.manufacturers.petkit.commands._feed_id", lambda: "r_20261130_123_123-1")
 
     def _shape(dev):
         cfg = {k: sorted(v) if isinstance(v, dict) else "set" for k, v in dev.config.items()}

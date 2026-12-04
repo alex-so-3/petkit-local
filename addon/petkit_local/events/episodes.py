@@ -14,6 +14,9 @@ def episode_from_report(row: dict[str, Any]) -> dict[str, Any] | None:
     A shared session ID can contain several report types, so it is paired with
     the category. A report without one retains its own stable history key.
     """
+    # PetKit codes only mean something for PetKit reports.
+    if row.get("manufacturer", "petkit") != "petkit":
+        return None
     device_type = row.get("device_type")
     if not device_type:
         return None
@@ -48,7 +51,9 @@ def episode_from_report(row: dict[str, Any]) -> dict[str, Any] | None:
         if content.get("petEvent") and not content.get("toiletEvent"):
             return None
     session = row.get("related_event")
-    key = json.dumps(["petkit", str(row["device_id"]), category,
+    manufacturer = row.get("manufacturer") or "petkit"
+    native_id = row.get("native_id") or str(row["device_id"])
+    key = json.dumps([manufacturer, native_id, category,
                       "session" if session else "report", session or row["key"]],
                      separators=(",", ":"))
     received = row["received_at"]
@@ -63,7 +68,8 @@ def episode_from_report(row: dict[str, Any]) -> dict[str, Any] | None:
     start = to_float(content.get("time_in"), None)
     end = to_float(content.get("time_out"), None)
     duration = end - start if start is not None and end is not None and end >= start else None
-    return {"key": key, "source_key": row["key"], "device_id": row["device_id"],
+    return {"key": key, "source_key": row["key"], "manufacturer": manufacturer,
+            "native_id": native_id, "device_id": row["device_id"],
             "device_type": device_type, "kind": category, "related_event": session,
             "occurred_at": timestamp, "received_at": received, "time_source": time_source,
             "source": row.get("source"), "pet_ref": row.get("pet_ref"),

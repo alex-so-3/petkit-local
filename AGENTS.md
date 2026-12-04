@@ -137,6 +137,11 @@ Two rules about placement that the map does not make obvious:
   endpoint nobody expected it on. Only *blocked* rules are persisted — the address, MQTT, STS and
   timezone rewrites fire on routine polling, so recording each one would bury the attempts that
   matter. Proxy mode and capture are configured ONLY from the panel; no add-on option, no CLI flag.
+- **Every PetKit command goes through `manufacturers/petkit/delivery.py::deliver`**, which picks the
+  transport and records a receipt (ADR-0008). A queued ACTUATOR (`start`, `feed_realtime`,
+  `feed_realtime_cancel`) older than `ACTUATOR_TTL_SECONDS` is dropped by
+  `Device.pop_commands_detailed` and never sent — a feed must not dispense hours after it was asked
+  for. Settings writes never expire. Receipts stop at `sent` for MQTT: the broker reports nothing.
 - **A heartbeat delivering a command is never forwarded in proxy mode.** `pop_commands` is
   destructive and at-most-once and has already run by the time forwarding could start, so ANY await
   between the pop and the send can lose the command — and `wait_for_heartbeat`, which watches the

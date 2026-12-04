@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from petkit_local.manufacturers.petkit.delivery import note_heartbeat_pop
 from petkit_local.http.handlers._common import request_device
 from petkit_local.utils.coerce import to_bool
 
@@ -239,7 +240,15 @@ async def handle_heartbeat(request: web.Request) -> web.Response:
         device.online = True
         note_iot_status(device, request)
 
-        cmds = device.pop_commands()
+        # Synchronous from the pop to the reply: no await may sit between them
+        # (at-most-once, `carries_commands`). Expired actuator commands are
+        # dropped by the pop itself and never sent (ADR-0008).
+        cmds, sent_ids, expired_ids = device.pop_commands_detailed()
+        if sent_ids or expired_ids:
+            note_heartbeat_pop(sent_ids, expired_ids)
+        if expired_ids:
+            log.warning("Heartbeat %s (id=%d): dropped %d expired actuator command(s)",
+                        device.device_type, device.petkit_id, len(expired_ids))
         if cmds:
             ts = int(time.time())
             result = []

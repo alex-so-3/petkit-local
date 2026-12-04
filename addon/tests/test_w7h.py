@@ -425,7 +425,7 @@ def test_the_esp32_fountains_keep_the_default_work_enum():
 def test_the_job_buttons_send_actions_the_firmware_accepts():
     """A `start_action` outside the whitelist is discarded by the device with
     no reply, no error and no log — indistinguishable from a lost command."""
-    from petkit_local.ha.commands import ALL_ACTIONS
+    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     for key, expected in [("fountain_flush", 1),
@@ -440,7 +440,7 @@ def test_the_job_buttons_send_actions_the_firmware_accepts():
 def test_no_button_sends_an_action_that_is_not_a_job():
     """Two of the twenty accepted values are not work at all: 32 is the camera
     in/out handler, and 7 leaves the dispatcher onto a different queue."""
-    from petkit_local.ha.commands import ALL_ACTIONS
+    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     for key in ("fountain_flush", "fountain_refill"):
@@ -453,7 +453,7 @@ def test_the_crashing_action_cannot_be_built():
     """`start_action: 5` is accepted by the firmware and crashes it (upstream
     PR #39). Refused, so the panel answers 400 rather than a 500."""
     from petkit_local.devices.base import Refused
-    from petkit_local.ha.commands import ALL_ACTIONS, _fountain_start
+    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS, _fountain_start
 
     assert 5 in codes.FOUNTAIN_W7H_START_ACTIONS  # why the whitelist is not enough
     for crash in codes.FOUNTAIN_W7H_START_ACTIONS_CRASH:
@@ -499,7 +499,7 @@ async def test_publishing_discovery_clears_the_retired_button():
 
 
 def test_an_action_the_firmware_rejects_cannot_be_built():
-    from petkit_local.ha.commands import _fountain_start
+    from petkit_local.manufacturers.petkit.commands import _fountain_start
 
     for rejected in (0, 6, 8, 13, 14, 33, 99, 107):
         with pytest.raises(ValueError):
@@ -518,7 +518,8 @@ def test_every_settable_w7h_field_is_one_the_firmware_dispatches():
     This is what retired the pause/resume buttons on this model: they wrote
     `power`, which is absent from that list.
     """
-    from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, handle_ha_command
+    from petkit_local.ha.commands import handle_ha_command
+    from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="SN")
     device.settings = defaults.default_settings(device)
@@ -545,7 +546,7 @@ def test_every_settable_w7h_field_is_one_the_firmware_dispatches():
 def test_the_settings_envelope_matches_what_the_device_was_seen_to_accept():
     """Shape pinned against a real `thing/service/property/set` captured on the
     wire to this device (2026-07-31)."""
-    from petkit_local.ha.commands import make_mqtt_property_set
+    from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
 
     envelope = make_mqtt_property_set({"petDetection": 1})
     assert envelope["method"] == "thing.service.property.set"

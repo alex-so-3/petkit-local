@@ -11,7 +11,7 @@ from petkit_local.events.normalize import (
     apply_derived_state, apply_state_snapshot, clear_completed_t4_calibration,
 )
 from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import ALL_ACTIONS
+from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
 
 
 def _ready_t4() -> Device:

@@ -33,7 +33,7 @@ from petkit_local.devices.defaults import (
     clean_range_list, clean_weekly_list, schedule_targets,
 )
 from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import store_multi_range, store_setting
+from petkit_local.manufacturers.petkit.commands import store_multi_range, store_setting
 
 log = logging.getLogger(__name__)
 

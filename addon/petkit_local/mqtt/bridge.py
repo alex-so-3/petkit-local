@@ -35,10 +35,13 @@ from petkit_local.devices.registry import DeviceRegistry
 from petkit_local.devices.state_parsers import (apply_consumable_state, normalize_property_params,
                                                 parse_state_report)
 from petkit_local.ha.categories import get_setting_fields
-from petkit_local.ha.commands import store_setting
+from petkit_local.manufacturers.petkit.commands import store_setting
 from petkit_local.events import codes, ingest
-from petkit_local.events.history import record_report_readings
+from petkit_local.manufacturers.petkit.readings import record_report_readings
 from petkit_local.events.feeding_history import manual_feed_origin
+from petkit_local.manufacturers.petkit.delivery import (
+    note_feed_report, note_property_post, note_service_reply,
+)
 from petkit_local.events.ingest import (apply_derived_state, apply_state_snapshot,
                                         entity_for_event, telemetry_only)
 from petkit_local.events.normalize import clear_completed_t4_calibration, parse_snapshot_readings
@@ -399,6 +402,11 @@ class MQTTBridge:
                     }
                     await self._client.publish(reply_topic, _dumps(reply))
 
+            elif parsed.category == "service" and parsed.detail.endswith("_reply"):
+                # The device received one of our commands. Record-only: a reply
+                # is evidence of receipt, never of the effect (ADR-0008).
+                note_service_reply(device, parsed.detail[: -len("_reply")], payload)
+
             elif parsed.category == "ota":
                 log.info("OTA inform from %s (id=%d)", device.device_type, device.petkit_id)
         finally:
@@ -467,6 +475,7 @@ class MQTTBridge:
                 await record_report_readings(self._event_store, device, reading_state, "mqtt")
                 device.note_state_update()
                 self._sync_settings_from_device(device, params)
+                note_property_post(device, telemetry_only(params))
                 self._registry.mark_dirty()
                 k3 = self._ble_relay._update_linked_k3(device, params)
                 if k3 and self._ha_publisher:
@@ -523,6 +532,7 @@ class MQTTBridge:
             if self._pet_registry is not None:
                 row["pet_id"] = await self._pet_registry.resolve_pet_ref(row.get("pet_ref"))
             row["_feeding_origin"] = manual_feed_origin(device, content)
+            note_feed_report(device, content)
             await self._event_store.upsert_event(row)
             if self._hub is not None:
                 self._hub.publish("event", device.petkit_id, f"{event_type} ({row['event_kind']})")

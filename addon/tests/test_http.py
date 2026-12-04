@@ -325,7 +325,7 @@ def test_a_command_is_labelled_with_a_msg_type_the_device_dispatches():
     was discarded by the device while the queue drained and
     `wait_for_heartbeat` reported delivery.
     """
-    from petkit_local.ha.commands import ALL_ACTIONS
+    from petkit_local.manufacturers.petkit.commands import ALL_ACTIONS
     from petkit_local.http.handlers.heartbeat import _to_heartbeat_content
 
     device = Device(device_type="d4sh", petkit_id=1, serial_number="F")
@@ -341,7 +341,7 @@ def test_a_command_is_labelled_with_a_msg_type_the_device_dispatches():
 
 
 def test_a_settings_write_goes_to_the_property_set_handler():
-    from petkit_local.ha.commands import make_mqtt_property_set
+    from petkit_local.manufacturers.petkit.commands import make_mqtt_property_set
     from petkit_local.http.handlers.heartbeat import _to_heartbeat_content
 
     content = json.loads(_to_heartbeat_content(

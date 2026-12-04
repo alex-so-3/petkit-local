@@ -53,9 +53,10 @@ onAction('send-action', el =>
     el.dataset.key,
     el.dataset.destructive === '1',
     el.dataset.name,
+    el.dataset.prompt,
   ),
 );
-async function sendAction(el, id, action, destructive, name) {
+async function sendAction(el, id, action, destructive, name, prompt) {
   if (
     action === 'finish_litter_calibration' &&
     !confirm(
@@ -63,7 +64,7 @@ async function sendAction(el, id, action, destructive, name) {
     )
   )
     return;
-  if (destructive && !confirm('Send "' + name + '" to the device?')) return;
+  if (destructive && !confirm(prompt || 'Send "' + name + '" to the device?')) return;
   post(id, { action }, r => {
     const msg = r.ok
       ? r.delivered === 'mqtt'

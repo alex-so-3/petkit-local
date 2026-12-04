@@ -675,7 +675,7 @@ function renderPanelBody(d) {
             ? 'This device has a live MQTT session, so a command reaches it immediately.'
             : "This device is not on MQTT, so a command waits in a queue until its next HTTP heartbeat — about 10 seconds. Nothing is lost, it just isn't instant.",
         )}</h3>
-    <div>${d.actions.map(a => `<button class="act${a.destructive ? ' danger' : ''}" data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}">${esc(a.name)}</button>`).join('')}</div>
+    <div>${d.actions.map(a => `<button class="act${a.destructive ? ' danger' : ''}" data-action="send-action" data-id="${esc(d.id)}" data-key="${esc(a.key)}" data-destructive="${a.destructive ? 1 : 0}" data-name="${esc(a.name)}"${a.prompt ? ` data-prompt="${esc(a.prompt)}"` : ''}>${esc(a.name)}</button>`).join('')}</div>
     <span class="cmd-out mut" style="display:inline-block;margin-top:6px"></span></div>`
       : ''
   }

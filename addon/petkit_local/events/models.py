@@ -160,6 +160,10 @@ class HistoryEpisode(Base):
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     source_key: Mapped[str] = mapped_column(Text, nullable=False)
+    # Nullable only because rows written by 2.7.0 lacked them; the store fills
+    # those in at startup (`EventStore._migrate`).
+    manufacturer: Mapped[str | None] = mapped_column(Text)
+    native_id: Mapped[str | None] = mapped_column(Text)
     device_id: Mapped[int] = mapped_column(Integer, nullable=False)
     device_type: Mapped[str | None] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text, nullable=False)

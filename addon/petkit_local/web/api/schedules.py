@@ -21,7 +21,7 @@ from petkit_local.devices.defaults import (
     clean_range_list as _clean_range_list,
     clean_weekly_list as _clean_weekly_list,
 )
-from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set, store_multi_range
+from petkit_local.manufacturers.petkit.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set, store_multi_range
 from petkit_local.http.handlers.feed import _build_latest, _compute_next_tick
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.const import DEVICE_TYPES_FEEDER_SCHEDULE_A

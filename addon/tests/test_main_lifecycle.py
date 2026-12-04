@@ -257,7 +257,7 @@ def test_event_store_is_opened_before_anything_can_query_it():
     connect = start.index("await event_store.connect()")
     for later in ("await event_store.reclassify_media_categories(",
                   "await backfill_event_rows(event_store)",
-                  '_spawn(app_instance, "mqtt-bridge"',
+                  "await adapter_host.start()",
                   "create_panel_app("):
         assert connect < start.index(later), later
 

@@ -663,6 +663,9 @@ def event_label(event_type: str | None,
         else:
             if code.kind == codes.KIND_FEEDING:
                 outcome, _ = _event_result(result, raw_type, device_type)
+            elif code.done_word == codes.DEEP_CLEAN_DONE_WORD:
+                outcome, _ = _enum(codes.FOUNTAIN_W7H_DISINFECT_RESULTS,
+                                   result, "result {n}")
             else:
                 outcome, _ = _event_result(result, raw_type, device_type)
                 if result == 3 and (content or {}).get("kitten"):

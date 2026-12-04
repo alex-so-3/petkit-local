@@ -334,7 +334,7 @@ async def test_device_info_does_not_revert_a_value_set_locally():
 
 
 async def test_local_write_during_cloud_publish_wins_even_after_aba(tmp_path):
-    from petkit_local.ha.commands import store_setting
+    from petkit_local.manufacturers.petkit.commands import store_setting
 
     up, device, _, _, _ = _upstream(tmp_path, live=PROXY_ON)
     device.config['settings']['volume'] = 0

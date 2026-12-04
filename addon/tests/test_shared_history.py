@@ -6,7 +6,9 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.events.history import readings_from_state, record_report_readings
+from petkit_local.manufacturers.petkit.readings import (
+    readings_from_state, record_petkit_readings, record_report_readings,
+)
 from petkit_local.events.models import HistoryEvent, HistoryReading
 from petkit_local.events.store import EventStore
 from petkit_local.http.server import create_app
@@ -38,9 +40,9 @@ async def test_events_survive_pruning_and_correct_after_restart(tmp_path):
 
 
 async def test_readings_record_changes_not_absent_or_invalid_values(event_store):
-    await event_store.record_readings(1, "t5", {"sandPercent": 40}, "http", 10)
-    await event_store.record_readings(1, "t5", {"sandPercent": 40}, "mqtt", 11)
-    await event_store.record_readings(1, "t5", {"sandPercent": 0}, "mqtt", 12)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 40}, "http", 10)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 40}, "mqtt", 11)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 0}, "mqtt", 12)
     async with event_store._read() as session:
         from sqlalchemy import select
         rows = list(await session.scalars(select(HistoryReading).order_by(HistoryReading.id)))
@@ -126,7 +128,7 @@ async def test_history_api_shows_pruned_events_and_filters_readings(event_store)
     for i in range(3):
         await event_store.upsert_event({"device_id": 1, "device_type": "t5", "event_type": "10",
             "event_uid": f"visit-{i}:10", "ts": ts + i, "source": "http"})
-    await event_store.record_readings(1, "t5", {"sandPercent": 40}, "mqtt", ts)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 40}, "mqtt", ts)
     await event_store.prune_events(ts + 10)
     app = web.Application()
     app["event_store"] = event_store
@@ -168,7 +170,7 @@ async def test_history_api_labels_codes_per_device_category(event_store):
 
 async def test_history_retention_is_independent_of_raw_events(event_store):
     await event_store.upsert_event({"device_id": 1, "event_uid": "one:2", "ts": 100})
-    await event_store.record_readings(1, "t5", {"sandPercent": 30}, "http", 100)
+    await record_petkit_readings(event_store, 1, "t5", {"sandPercent": 30}, "http", 100)
     config = RetentionConfig()
     config.update({"events": {"max_days": 1}, "history": {"max_days": 5}})
     await sweep_all(event_store, config, now=2 * 86400)
@@ -187,7 +189,7 @@ async def test_live_sqlite_backup_restores_retained_history(tmp_path):
     await store.upsert_event({"device_id": 1, "device_type": "t5", "event_type": "10",
         "event_uid": "visit:10", "related_event": "visit", "event_kind": "toilet_visit",
         "ts": 1800000000, "source": "http"})
-    await store.record_readings(1, "t5", {"sandPercent": 40}, "http", 1800000000)
+    await record_petkit_readings(store, 1, "t5", {"sandPercent": 40}, "http", 1800000000)
     await store.prune_events(1800000001)
     # SQLite's backup API copies a consistent snapshot including committed WAL
     # pages while the original connection pool remains open.

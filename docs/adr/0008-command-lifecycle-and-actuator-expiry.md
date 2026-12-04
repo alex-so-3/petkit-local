@@ -1,6 +1,6 @@
 # ADR-0008 — Command lifecycle and actuator expiry
 
-Status: proposed (2026-12-04; implemented by Phase 2 P2.3 and P2.4)
+Status: accepted (2026-12-04; delivery, receipts and expiry in P2.3 — `manufacturers/petkit/delivery.py`; evidence upgrades in P2.4)
 
 **Decision.**
 - Every command becomes a `CommandRequest` with a request id and produces a `CommandReceipt` whose
@@ -9,7 +9,8 @@ Status: proposed (2026-12-04; implemented by Phase 2 P2.3 and P2.4)
   `sent`; a matching `thing/service/{name}_reply` is `acknowledged`; a D4S feed-id echo or a
   `property/post` echo of the written key is `confirmed`. Nothing else is upgraded.
 - **Actuator commands** (feed, cancel feed, clean, dump, deodorize, water change, start actions)
-  queued for an HTTP heartbeat expire after a configurable TTL (default 60 s). Expired entries are
+  queued for an HTTP heartbeat expire after `ACTUATOR_TTL_SECONDS` (60 s — the device's own limit
+  for a heartbeat entry; a constant until an owner needs it configurable). Expired entries are
   dropped synchronously inside `pop_commands` — no await is added between pop and send, preserving
   the heartbeat at-most-once invariant — and recorded `expired`. Settings writes keep today's
   behaviour.

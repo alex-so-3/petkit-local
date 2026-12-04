@@ -18,6 +18,8 @@ from urllib.parse import urlparse
 from aiohttp import web
 
 from petkit_local.events.ingest import _MODULE_TYPE_TO_CATEGORY, backfill_event_rows
+from petkit_local.core.adapters import AdapterHost
+from petkit_local.manufacturers.petkit.adapter import PetKitAdapter
 from petkit_local.manufacturers.petkit.timezone_sync import timezone_sync_loop
 from petkit_local.http.bucket import create_bucket_app
 from petkit_local.http.handlers.upload_file_info import wait_for_pending as wait_for_media_tasks
@@ -249,39 +251,34 @@ async def start_background(services: Services, app_instance: web.Application) ->
                                work_dir=f"{media_root}/.raw", hub=hub)
     _spawn(app_instance, "episode-stitcher", stitcher.run())
 
-    if not services.no_mqtt:
-        broker = await start_broker(
-            config.mqtt_port, registry,
-            tls=config.mqtt_tls, tls_port=config.mqtt_tls_port,
-            certfile=cert_path,
-            keyfile=config.mqtt_key or f"{config.data_dir}/certs/broker.key",
-            strict_auth=config.mqtt_strict_auth, hub=hub,
-        )
-        app_instance["mqtt_broker"] = broker
-        # The panel is a separate application, and its device view reports
-        # what the broker will actually deliver (`broker.delivery_view`) —
-        # the only thing that distinguishes a command with nowhere to land
-        # from one the firmware ignored. Set here rather than passed to
-        # `create_panel_app`, because the broker starts after it is built.
-        panel["mqtt_broker"] = broker
+    # The device-facing MQTT transport belongs to the PetKit adapter
+    # (ADR-0002): broker, then the bridge onto it, then proxy mode's upstream
+    # supervisor -- the same order, at the same point, as before.
+    adapter = PetKitAdapter(
+        registry=registry, ble_registry=ble_registry, bridge=mqtt_bridge,
+        upstream=upstream_mqtt, hub=hub,
+        broker_options=None if services.no_mqtt else {
+            "port": config.mqtt_port, "registry": registry,
+            "tls": config.mqtt_tls, "tls_port": config.mqtt_tls_port,
+            "certfile": cert_path,
+            "keyfile": config.mqtt_key or f"{config.data_dir}/certs/broker.key",
+            "strict_auth": config.mqtt_strict_auth, "hub": hub,
+        },
+        spawn=lambda name, coro: _spawn(app_instance, name, coro),
+        start_broker=start_broker,
+    )
+    adapter_host = AdapterHost([adapter])
+    app_instance["adapter_host"] = adapter_host
+    panel["adapter_host"] = adapter_host
+    await adapter_host.start()
+    if adapter.broker is not None:
+        app_instance["mqtt_broker"] = adapter.broker
+        # The panel's device view reports what the broker will actually
+        # deliver (`broker.delivery_view`) -- the only thing that tells a
+        # command with nowhere to land from one the firmware ignored. Set
+        # here because the broker starts after the panel is built.
+        panel["mqtt_broker"] = adapter.broker
 
-        if mqtt_bridge:
-            _spawn(app_instance, "mqtt-bridge",
-                   mqtt_bridge.start("127.0.0.1", config.mqtt_port))
-
-        if upstream_mqtt:
-            # Proxy mode's upstream half runs alongside the local session
-            # and follows a live panel toggle rather than the bridge's
-            # connection state — so it is its own tracked task, not
-            # something the bridge starts. `_spawn` is the only place a
-            # task is created, precisely so shutdown can find it.
-            _spawn(app_instance, "upstream-mqtt-supervisor",
-                   upstream_mqtt.supervise())
-
-    # A device holds a fixed UTC offset and knows nothing of DST, so when its
-    # zone changes offset somebody has to tell it (see manufacturers/petkit/timezone_sync.py).
-    # Not inside the `no_mqtt` block: a device on HTTP gets the same push
-    # through its heartbeat queue.
     _spawn(app_instance, "timezone-sync",
            timezone_sync_loop(registry, mqtt_bridge, hub))
 
@@ -318,7 +315,6 @@ async def cleanup_background(services: Services, app_instance: web.Application) 
     registry = services.registry
     ble_registry = services.ble_registry
     event_store = services.event_store
-    upstream_mqtt = services.upstream_mqtt
     go2rtc = services.go2rtc
 
     await wait_for_media_tasks()
@@ -334,17 +330,16 @@ async def cleanup_background(services: Services, app_instance: web.Application) 
     # The supervisor spawned these, so cancelling it does not close them —
     # they are per-device tasks of their own, holding live TLS connections
     # to Aliyun.
-    if upstream_mqtt:
-        await upstream_mqtt.stop()
-
     # Belt and braces: `supervise()` kills the child on its own cancellation,
     # but a supervisor that died earlier would have left it running, and an
     # orphaned go2rtc would hold both the RTSP port and the device's one
     # connection past our exit.
     await go2rtc.stop()
 
-    if "mqtt_broker" in app_instance:
-        await app_instance["mqtt_broker"].shutdown()
+    # Upstream connections the supervisor spawned, then the broker
+    # (`PetKitAdapter.stop`).
+    if "adapter_host" in app_instance:
+        await app_instance["adapter_host"].stop()
 
     if "bucket_runner" in app_instance:
         await app_instance["bucket_runner"].cleanup()

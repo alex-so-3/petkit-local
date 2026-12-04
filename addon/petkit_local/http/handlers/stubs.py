@@ -31,7 +31,8 @@ from petkit_local.events.ingest import (
     parse_event_report_form,
 )
 from petkit_local.events.feeding_history import manual_feed_origin
-from petkit_local.events.history import record_report_readings
+from petkit_local.manufacturers.petkit.delivery import note_feed_report
+from petkit_local.manufacturers.petkit.readings import record_report_readings
 from petkit_local.events.normalize import parse_snapshot_readings
 from petkit_local.http.handlers._common import (
     device_id, no_device_response, request_device,
@@ -206,6 +207,7 @@ async def handle_event_report(request: web.Request) -> web.Response:
         row["pet_id"] = await pet_registry.resolve_pet_ref(row.get("pet_ref"))
 
     row["_feeding_origin"] = manual_feed_origin(device, content)
+    note_feed_report(device, content)
     await store.upsert_event(row)
 
     if row.get("pet_id") is not None and pet_registry is not None and ha_publisher is not None:
