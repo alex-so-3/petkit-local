@@ -10,6 +10,7 @@ for anything scripting the API, and share their bodies with the detail.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -17,13 +18,12 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from petkit_local.devices import defaults
-from petkit_local.devices.base import Device
+from petkit_local.devices.base import TIMEZONE_PUSHED_KEY, Device
 from petkit_local.devices.state_parsers import apply_consumable_state
+from petkit_local.events import codes
 from petkit_local.ha.categories import get_entities_for_device
-from petkit_local.ha.commands import (
-    ALL_ACTIONS, PROPERTY_SET_SUFFIX, Refused, handle_ha_command,
-    make_mqtt_property_set,
-)
+from petkit_local.ha.commands import ALL_ACTIONS, Refused, handle_ha_command
+from petkit_local.manufacturers.petkit.timezone_sync import push_timezone
 from petkit_local.media.go2rtc import stream_urls_with_rtsp
 from petkit_local.mqtt.broker import delivery_view
 from petkit_local.utils.coerce import to_float
@@ -194,6 +194,9 @@ def _timezone_view(d: Device) -> dict[str, Any]:
         "override": override,
         "reported": reported,
         "locale": d.config.get("locale", ""),
+        # What the device was last TOLD (by this endpoint or the DST loop), as
+        # opposed to `reported`, which is what it last SAID at signup.
+        "pushed": to_float(d.config.get(TIMEZONE_PUSHED_KEY), None),
         "source": "override" if override is not None
         else "locale" if from_locale is not None
         else "device" if reported is not None else "server",
@@ -287,6 +290,31 @@ async def api_device_detail(request: web.Request) -> web.Response:
     return web.json_response(detail)
 
 
+def _crashing_start_action(d: Device, suffix: Any, envelope: Any) -> int | None:
+    """The W7H `start_action` in a raw command that is known to crash it.
+
+    The raw `{suffix, payload}` escape hatch publishes verbatim, so it is the
+    one path that could still send `start_action: 5` after the builder stopped
+    making it (`codes.FOUNTAIN_W7H_START_ACTIONS_CRASH`). A payload may arrive
+    as an object or as JSON text; anything unparseable is left to the device.
+    """
+    if d.device_type.lower() not in codes.FOUNTAIN_NEXT_GEN or suffix != "start":
+        return None
+    if isinstance(envelope, str):
+        try:
+            envelope = json.loads(envelope)
+        except ValueError:
+            return None
+    params = envelope.get("params") if isinstance(envelope, dict) else None
+    action = params.get("start_action") if isinstance(params, dict) else None
+    if isinstance(action, str) and action.strip().lstrip("-").isdecimal():
+        action = int(action)
+    if isinstance(action, int) and not isinstance(action, bool) \
+            and action in codes.FOUNTAIN_W7H_START_ACTIONS_CRASH:
+        return action
+    return None
+
+
 async def api_send_command(request: web.Request) -> web.Response:
     """Send one command to a device.
 
@@ -330,6 +358,13 @@ async def api_send_command(request: web.Request) -> web.Response:
         # entity behind it.
         ent = next((e for e in get_entities_for_device(d)
                     if e.key == action and e.component == "button"), None)
+        if ent is None and d.device_type.lower() in codes.FOUNTAIN_NEXT_GEN:
+            # NOT the fallback for a W7H. Every litter action is a
+            # `start_action` too, and several are on this firmware's accept
+            # list -- the position 5 was in until it crashed the device
+            # (upstream PR #39). A W7H runs only the jobs its own buttons name.
+            return web.json_response(
+                {"error": f"{action} is not an action this device has"}, status=400)
         if ent is None:
             try:
                 suffix, envelope = fn(d)
@@ -367,6 +402,11 @@ async def api_send_command(request: web.Request) -> web.Response:
         envelope = body.get("payload")
         if not suffix or envelope is None:
             return web.json_response({"error": "need action, entity+value, or suffix+payload"}, status=400)
+        crash = _crashing_start_action(d, suffix, envelope)
+        if crash is not None:
+            return web.json_response(
+                {"error": f"start_action {crash} crashes the W7H and is never sent"},
+                status=400)
 
     return await _deliver(hub, bridge, d, suffix, envelope, transport)
 
@@ -380,7 +420,10 @@ async def api_timezone(request: web.Request) -> web.Response:
     POST takes `{"timezone": 5.75}` (a numeric string is accepted, for the HTML
     number input) or `{"timezone": null}` to go back to automatic. The value is
     persisted and used by `dev_signup` and `dev_device_info` from their next
-    request, and pushed to a device that is on MQTT right away.
+    request, and pushed to the device right away (over MQTT if it is there,
+    else through the heartbeat queue). Without an override, the offset derived
+    from the device's locale is pushed again by `manufacturers/petkit/timezone_sync.py` whenever
+    DST moves it.
 
     **The MQTT value is a STRING and that is not a style choice.**
     `parse_recv_property_set_normal` reads `cJSON.valuestring` and calls
@@ -415,34 +458,18 @@ async def api_timezone(request: web.Request) -> web.Response:
                 {"error": f"timezone must be a number between {_TZ_MIN:g} "
                           f"and {_TZ_MAX:g}"}, status=400)
         d.config["timezone"] = value
-    reg.save()
 
     # The runtime clock only moves for a `property.set{timezone}` whose value is
-    # a JSON STRING (`f"{...:g}"` keeps it one); `dev_device_info` carries the
-    # number as a fallback for a device that has not yet been pushed. Deliver by
-    # whichever transport is live, and — crucially — fall back to the heartbeat
-    # queue for a device on HTTP. It used to publish only over MQTT, so for a
-    # feeder that never reaches the broker the push was a silent no-op: it stayed
-    # on whatever it reported at signup (UTC for a box given only a locale) and
-    # fired its scheduled meals two hours late.
-    hub = request.app["hub"]
-    bridge = request.app.get("bridge")
-    envelope = make_mqtt_property_set({"timezone": f"{d.timezone_offset:g}"})
-    mqtt_live = (d.mqtt_connected and bridge is not None
-                 and getattr(bridge, "_client", None))
-    delivered = "mqtt"
-    if mqtt_live:
-        try:
-            await bridge.publish_to_device(d, PROPERTY_SET_SUFFIX, envelope)
-        except Exception as exc:  # noqa: BLE001 - transport failure is not a rejection
-            log.warning("timezone push failed for device %d: %s", d.petkit_id, exc)
-            mqtt_live = False
-    if not mqtt_live:
-        envelope["_service_suffix"] = PROPERTY_SET_SUFFIX
-        d.command_queue.append(envelope)
-        delivered = "heartbeat-queue"
-    hub.record_command(d.petkit_id, delivered,
-                       f"{PROPERTY_SET_SUFFIX} timezone={d.timezone_offset:g}")
+    # a JSON STRING; `dev_device_info` carries the number as a fallback for a
+    # device that has not yet been pushed. Deliver by whichever transport is
+    # live, and — crucially — fall back to the heartbeat queue for a device on
+    # HTTP. It used to publish only over MQTT, so for a feeder that never
+    # reaches the broker the push was a silent no-op: it stayed on whatever it
+    # reported at signup (UTC for a box given only a locale) and fired its
+    # scheduled meals two hours late. `push_timezone` does both, and is shared
+    # with the DST loop (`manufacturers/petkit/timezone_sync.py`) so the two cannot drift apart.
+    delivered = await push_timezone(d, request.app.get("bridge"), request.app["hub"])
+    reg.save()
 
     return web.json_response({"ok": True, "delivered": delivered, **_timezone_view(d)})
 

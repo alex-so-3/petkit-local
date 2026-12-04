@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.8.0
+
+- W5/CTW3 behind a relay parent: writes now wait for the parent's
+  `ble_relay_over(result=0)` before the frame is sent (it was forwarded into a
+  link that was not up yet, so mode writes never applied), the cmd-220 mode
+  payload is `[power, mode]`, and a write is resent at most twice when the
+  accessory does not answer. Controls no longer reflect a write optimistically;
+  a confirmation read is requested and the panel shows the choice as pending
+  until the device reports it (upstream PR #60, field-verified there on a W5
+  and a CTW3). Home Assistant writes run beside the command loop, so a silent
+  accessory no longer delays other commands.
+- D4H/D4SH: the `dev_state_report` reply's `time` carries the device's own UTC
+  offset instead of `+0000`. Their firmware sets its clock's timezone from it,
+  so scheduled meals fired hours late on a non-UTC install (upstream PR #30,
+  confirmed there on a D4H2). Other models keep `+0000` pending evidence.
+- T5, D4H, D4SH and W7H: when the offset comes from the device's locale (no
+  manual override), it is pushed again as a string `property.set{timezone}`
+  when DST changes it, at most once per change, and forgotten at the next
+  signup (upstream PR #47). Nothing reaches PetKit. The panel's manual push now
+  shares the same code and the timezone view shows what was last pushed.
+- D4H/D4H2: scheduled meals are served with the single `a` amount the
+  firmware reads instead of `a1`/`a2`, which ran the feed cycle and dispensed
+  nothing (upstream issue #36 / PR #29). `a` is the device's raw unit (about 10
+  per portion, per one capture), so the editor shows "Amount" and a new meal
+  defaults to 10; a legacy `a1` is read as `a` when re-saved. Dual-hopper and
+  ESP32 single-hopper feeders are unchanged. Hardware-unverified here.
+- W7H: remove Water Change. It sent `start_action: 5`, which the official app
+  never sends and which crashed the device (watchdog reboot) every time it was
+  captured on firmware 456 (upstream PR #39). The command can no longer be
+  built, the panel refuses it on the raw-command path and refuses litter-box
+  actions on a W7H by name, and its Home Assistant entity is cleared on the
+  next discovery publish. A reported water-change mode is still decoded.
+  Hardware-unverified here.
+
+Upgrade note: the W7H Water Change button is removed, so an automation that
+presses it will stop working. None of these changes has been validated on
+physical devices yet; each comes from an upstream report or capture and passes
+the automated tests. Please report anything odd with W5/CTW3 controls, D4H
+schedules or device clocks after a daylight-saving change.
+
 ## 2.7.0
 
 - Browse retained device reports, readings and observed summaries from the

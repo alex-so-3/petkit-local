@@ -45,16 +45,38 @@ const ENTITY_HELP = {
 };
 
 //: Values typed into a number control but not yet sent, keyed "<id>:<key>".
-//:
+//
 //: The panel repaints every few seconds from the device's own state, replacing
 //: the whole body. `paintPanelBody` refuses to do that while something inside
 //: has focus, which covers typing, but not the moment you look away: the input
 //: is then rebuilt from the device's value and whatever you typed is gone. Held
 //: here instead, so a repaint re-renders the edit rather than discarding it.
-//:
+//
+//: Since a BLE accessory stopped echoing writes (its ACK proves nothing, so
+//: only its next status counts), a switch or select the user just moved lives
+//: here too: the control shows the chosen value, marked dirty, until the device
+//: itself reports it — or refuses it, and the control honestly falls back.
+//
 //: Cleared once the value is accepted, or when it matches the device again.
 const PENDING_EDITS = new Map();
 const editKey = (id, key) => id + ':' + key;
+
+// Does the device's raw value already agree with the pending choice? A switch
+// device value is 1/0/true/false, its pending payload is 'ON'/'OFF'; a select
+// device value is the option's raw value, its pending payload is the label,
+// so the label has to be mapped back through `option_values` to be compared.
+function pendingMatchesDevice(pending, e) {
+  if (String(pending) === String(e.value)) return true;
+  if (e.component === 'select') {
+    const options = (e.options || []).map(String);
+    const values =
+      e.option_values && e.option_values.length ? e.option_values : options.map((_, idx) => idx);
+    const idx = options.indexOf(String(pending));
+    return idx >= 0 && String(values[idx]) === String(e.value);
+  }
+  const on = e.value === 1 || e.value === true || e.value === '1';
+  return String(pending).toUpperCase() === (on ? 'ON' : 'OFF');
+}
 
 onInput('entity-number', el => {
   const k = editKey(el.dataset.id, el.dataset.key);
@@ -79,10 +101,22 @@ function secondsToClock(v) {
 function controlRow(id, e, kind) {
   const k = kind ? ` data-kind="${esc(kind)}"` : '';
   const nm = esc(e.name) + (ENTITY_HELP[e.key] ? help(ENTITY_HELP[e.key]) : '');
+  // A choice the user just made on a control that no longer echoes writes.
+  // Shown until the device reports it (then dropped here, on the match), so
+  // the control neither snaps back nor pretends the device already agreed.
+  const pk = editKey(id, e.key);
+  let pending = PENDING_EDITS.get(pk);
+  if (pending !== undefined && pendingMatchesDevice(pending, e)) {
+    PENDING_EDITS.delete(pk);
+    pending = undefined;
+  }
   if (e.component === 'switch') {
-    const on = e.value === 1 || e.value === true || e.value === '1';
+    const on =
+      pending !== undefined
+        ? String(pending).toUpperCase() === 'ON'
+        : e.value === 1 || e.value === true || e.value === '1';
     return `<label class="ctrl"><span>${nm}</span>
-      <span class="sw"><input type="checkbox" ${on ? 'checked' : ''} data-change="set-entity-switch" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}><span class="sl"></span></span></label>`;
+      <span class="sw"><input type="checkbox" ${on ? 'checked' : ''} class="${pending !== undefined ? 'dirty' : ''}" data-change="set-entity-switch" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}><span class="sl"></span></span></label>`;
   }
   if (e.component === 'number') {
     // The Set button finds its input by walking the DOM rather than by an id
@@ -125,12 +159,16 @@ function controlRow(id, e, kind) {
     e.option_values && e.option_values.length
       ? e.option_values
       : (e.options || []).map((_, idx) => idx);
-  const sel = values.findIndex(v => String(v) === String(e.value));
+  // A pending choice is the label itself; the device value has to be mapped.
+  const sel =
+    pending !== undefined
+      ? (e.options || []).findIndex(o => String(o) === String(pending))
+      : values.findIndex(v => String(v) === String(e.value));
   const opts = (e.options || [])
     .map((o, idx) => `<option ${idx === sel ? 'selected' : ''}>${esc(o)}</option>`)
     .join('');
   return `<label class="ctrl"><span>${nm}</span>
-    <span class="cn"><select data-change="set-entity-select" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}>${opts}</select></span></label>`;
+    <span class="cn"><select class="${pending !== undefined ? 'dirty' : ''}" data-change="set-entity-select" data-id="${esc(id)}" data-key="${esc(e.key)}"${k}>${opts}</select></span></label>`;
 }
 
 export { SHOW_ALL, entityTable, controlRow, PENDING_EDITS, editKey };

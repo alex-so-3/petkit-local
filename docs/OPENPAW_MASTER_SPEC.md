@@ -130,7 +130,7 @@ in TODO.md "Phase 1 follow-ups" and do not block Phase 2.
 - [x] P1.3 Device/date/type filtering, pagination and independent retention are implemented. Open: coverage stays unknown; outage intervals and richer coverage evidence.
 - [x] P1.4 Automated migration, restart, DST, HTTP/MQTT ingestion and SQLite backup tests exist. Open: full deployment restore and physical-device validation; see TODO.md and docs/PERSISTENT_HISTORY.md.
 
-### Phase 2 — Manufacturer abstraction (2.8.x)
+### Phase 2 — Manufacturer abstraction (2.9.x)
 Preceded by the upstream safety ports (W7H #39, single-hopper #29/#36, time/DST #30/#47, BLE relay
 #60). PR-level detail and status live in TODO.md "Phase 2 delivery sequence".
 - [ ] P2.1 Core contracts in `petkit_local/core/`: identity and relationships, graded capabilities, command request/receipt/state, adapter Protocol and host; import-boundary test.

@@ -1515,15 +1515,23 @@ async def test_the_panel_can_set_an_accessory_control():
 
         def __init__(self):
             self.sent = []
+            self.reads = []
 
         async def publish_ble_command(self, parent, dev, cmd, payload):
             self.sent.append((parent.petkit_id, dev.petkit_id, cmd, payload))
+            return True
+
+        async def request_ble_reading(self, parent, dev):
+            self.reads.append((parent.petkit_id, dev.petkit_id))
             return True
 
     bridge = _Bridge()
     app["bridge"] = bridge
     c = await _mk_client(app)
     try:
+        dev = ble.get(700)
+        assert dev is not None
+        before = json.loads(json.dumps(dev.state))
         r = await c.post("/api/ble/700/command",
                          json={"entity": "ctw3_mode", "value": "smart"})
         assert r.status == 200, await r.text()
@@ -1534,8 +1542,38 @@ async def test_the_panel_can_set_an_accessory_control():
         # which is what PetKit's app sends, rather than either being read back
         # from whatever the last status held.
         assert payload == bytes([1, 1, 2])
-        # Optimistic, like a real device's.
-        assert ble.get(700).state["states"]["mode"] == 2
+        # No optimistic echo: the accessory ACKs a well-framed write whatever
+        # it did with it, so filing the write value into state is a claim the
+        # device never made — and the next read walks it back, which is the
+        # select flicker this replaced. State carries only what the accessory
+        # reported; the write instead asks for a confirmation read now rather
+        # than waiting out the interval timer.
+        assert dev.state == before
+        assert bridge.reads == [(10, 700)]
+    finally:
+        await c.close()
+
+
+async def test_a_confirmation_read_failure_does_not_fail_the_write():
+    """The write left; a relay that will not re-read is not a reason to
+    report an error for a command that was delivered."""
+    app, reg, ble = _paired_ctw3_app()
+
+    class _Bridge:
+        _client = object()
+
+        async def publish_ble_command(self, parent, dev, cmd, payload):
+            return True
+
+        async def request_ble_reading(self, parent, dev):
+            raise RuntimeError("parent went quiet")
+
+    app["bridge"] = _Bridge()
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/ble/700/command",
+                         json={"entity": "ctw3_mode", "value": "smart"})
+        assert r.status == 200, await r.text()
     finally:
         await c.close()
 
@@ -1552,6 +1590,9 @@ async def test_the_panel_can_press_an_accessory_button():
 
         async def publish_ble_command(self, parent, dev, cmd, payload):
             self.sent.append((cmd, payload))
+            return True
+
+        async def request_ble_reading(self, parent, dev):
             return True
 
     app["bridge"] = _Bridge()
@@ -1832,5 +1873,58 @@ async def test_an_impossible_offset_is_refused():
             r = await c.post("/api/devices/1/timezone", data=json.dumps({"timezone": bad}))
             assert r.status == 400, f"accepted {bad!r}"
         assert "timezone" not in reg.get(1).config
+    finally:
+        await c.close()
+
+
+async def test_w7h_refuses_water_change_and_litter_actions_by_name():
+    """`start_action: 5` crashes a W7H (upstream PR #39). Neither the removed
+    button's name nor a litter action's `start_action` may reach it."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="w7h", serial_number="W")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        for action in ("fountain_water_change", "cleaning_start", "dump_litter"):
+            r = await c.post("/api/devices/1/command", json={"action": action})
+            assert r.status == 400, action
+        r = await c.post("/api/devices/1/command", json={"action": "fountain_flush"})
+        assert r.status == 200
+        assert len(reg.get(1).command_queue) == 1
+    finally:
+        await c.close()
+
+
+@pytest.mark.parametrize("payload", [
+    {"method": "thing.service.start", "params": {"start_action": 5}},
+    {"method": "thing.service.start", "params": {"start_action": "5"}},
+    json.dumps({"method": "thing.service.start", "params": {"start_action": 5}}),
+])
+async def test_w7h_raw_command_cannot_send_the_crashing_action(payload):
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="w7h", serial_number="W")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/devices/1/command",
+                         json={"suffix": "start", "payload": payload})
+        assert r.status == 400
+        assert not reg.get(1).command_queue
+    finally:
+        await c.close()
+
+
+async def test_raw_start_action_5_still_reaches_a_litter_box():
+    """5 is a litter-box action too; the guard is W7H-only."""
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=1, device_type="t5", serial_number="SN")
+    app, reg, hub = _panel(reg=reg, bridge=None)
+    c = await _mk_client(app)
+    try:
+        r = await c.post("/api/devices/1/command", json={
+            "suffix": "start",
+            "payload": {"method": "thing.service.start", "params": {"start_action": 5}}})
+        assert r.status == 200
+        assert reg.get(1).command_queue
     finally:
         await c.close()

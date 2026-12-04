@@ -357,6 +357,7 @@ and device research:
 - **[RobertD502/home-assistant-petkit](https://github.com/RobertD502/home-assistant-petkit)**
   (MIT) — an additional cloud integration used as a reference for supported device capabilities.
 - **[aavdberg/ha-petkit](https://github.com/aavdberg/ha-petkit)** (MIT) — the Bluetooth accessories.
+- **[slespersen/PetkitW5BLEMQTT](https://github.com/slespersen/PetkitW5BLEMQTT)** (MIT) — the W5 BLE command set (`cmd 220` as `[power, mode]`, the `cmd 221` settings block); read for comparison, no code copied.
   It reaches a fountain the other way round, straight from Home Assistant instead of through a
   relay, which means every command layout in it has been exercised on real hardware. Its CTW3 work
   settled the mode frame here, found a length field this had been writing one byte short, and where

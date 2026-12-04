@@ -13,7 +13,10 @@ Status: proposed (2026-12-04; implemented by Phase 2 P2.3 and P2.4)
   dropped synchronously inside `pop_commands` — no await is added between pop and send, preserving
   the heartbeat at-most-once invariant — and recorded `expired`. Settings writes keep today's
   behaviour.
-- No automatic retries of any command.
+- No automatic retries of any command, with one bounded exception: a relayed BLE accessory
+  write is an absolute-value settings frame (mode, power, config), so it is resent at most twice
+  when the accessory sends no reply (`mqtt/ble_relay.py`, upstream PR #60). Resending it cannot
+  repeat an action. Any future non-idempotent BLE command must opt out.
 
 **Why.** Today a feed queued while a device is offline is delivered at its next heartbeat, possibly
 hours later — a delayed dispense the spec (A06) forbids. And without receipts the panel cannot

@@ -45,6 +45,8 @@ petkit_local/
 │                  publisher.py (the one HA-broker connection, outbound)
 │                  command_router.py + commands.py (inbound: HA write -> device command)
 │                  entities/ one module per component
+├── manufacturers/petkit/  PetKit behaviour behind the shared contracts (ADR-0002):
+│                  timezone_sync.py re-pushes a locale-derived UTC offset across DST
 ├── events/        codes.py THE protocol tables · decode.py renders values for humans
 │                  normalize.py transport -> row · sessions.py rows -> visits
 │                  history.py identity/readings · episodes.py contributions

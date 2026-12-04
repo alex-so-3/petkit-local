@@ -986,6 +986,17 @@ SCHEDULE_TYPES: dict[int, str] = {
 #: time=%d,repeats=%d` — so `a1`/`a2` are the per-hopper portions, the same pair
 #: a `feed_realtime` carries on this model, and `re` is the group's weekdays.
 #:
+#: The single-hopper D4H/D4H2 carries `a` instead — one amount, no per-hopper
+#: split — exactly as it reads `amount` where the Dual-Hopper reads
+#: `amount1`/`amount2` from a `feed_realtime` (`utils/const.py`,
+#: `ha/commands.py::_feed`). Confirmed on a D4H2 (867): a cloud-made schedule
+#: with `a` in both `it[]` and `latest[]` dispensed, while `a1`/`a2` ran the
+#: cycle and put out nothing — `real_amount: 0, err_code: 8` (FEED_RESULT[8],
+#: "failed (nothing dispensed)"). So the amount key is
+#: PER MODEL and never both: `a` on a single hopper, `a1`/`a2` on a dual. The
+#: two never convert — `a` is the device's own unit (÷ a config constant, like
+#: realtime `amount`), not the portions a hopper counts.
+#:
 #: `it` arrived POPULATED on 2026-08-12 — 21 proxied `dev_feed_get` responses
 #: from the real cloud to a D4SH with meals set. They settle what the earlier
 #: firmware read could not:
@@ -1003,7 +1014,7 @@ SCHEDULE_TYPES: dict[int, str] = {
 #:     `it` anyway, because that is what the real cloud sends (keys in
 #:     alphabetical order) and there is no reason to hand the device a payload
 #:     a shape narrower than the one it knows.
-FEED_SCHEDULE_ITEM_KEYS = ("id", "t", "a1", "a2")
+FEED_SCHEDULE_ITEM_KEYS = ("id", "t", "a", "a1", "a2")
 
 #: The weekday numbering PetKit uses everywhere a schedule names days:
 #: `schedule[].repeats`, `cameraMultiRange[].rpt` and their siblings.
@@ -1073,6 +1084,21 @@ FOUNTAIN_W7H_START_ACTIONS = frozenset({
 #: exit than every other value (`cmp r4,#7`), onto a different message queue.
 #: Neither belongs behind a button labelled with a cleaning cycle.
 FOUNTAIN_W7H_START_ACTIONS_NOT_WORK = frozenset({7, 32})
+
+#: Accepted values that take the device down. Never built, never relayed.
+#:
+#: Being on the accept list above is not proof a value is safe. Upstream
+#: alex-so-3/petkit-local PR #39 captured the official app driving a W7H on
+#: firmware 456 (2026-10-04): the app has no control that sends 5, and every
+#: one of three `start_action: 5` publishes dropped the MQTT session within
+#: 8 ms, killed `ctrl` and ended in a watchdog reboot (`reboot_reason=3`),
+#: with signup 30-75 s later. An unsynced forced reboot risks the UBIFS app
+#: partition. Over 8 days `1`, `2` and every `property.set` caused no drop.
+#: `FOUNTAIN_W7H_WORK_MODES[5]` stays: a device REPORTING that mode is still
+#: decoded; only sending it is forbidden.
+FOUNTAIN_W7H_START_ACTIONS_CRASH: dict[int, tuple[str, str]] = {
+    5: ("crashes ctrl (watchdog reboot, reboot_reason=3); upstream PR #39", CONFIRMED),
+}
 
 
 def work_modes_for(device_type: str | None = None) -> dict[int, str]:

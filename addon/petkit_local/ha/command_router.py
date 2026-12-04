@@ -9,8 +9,9 @@ out as frames through the WiFi device that relays for it.
 
 It publishes nothing itself. The one connection to HA's broker belongs to
 `ha/publisher.py`, which owns this router, feeds it the messages off its own
-subscription, and is called back for the optimistic state that keeps a control
-from snapping back before the device confirms.
+subscription, and is called back for the optimistic state a real device's
+control gets. A BLE accessory is the exception: its ACK proves nothing, so its
+write is confirmed only by the fresh status read this router asks for.
 """
 from __future__ import annotations
 
@@ -99,6 +100,13 @@ class CommandRouter:
         # Optional real-time downstream sink (the MQTT bridge). Used to push
         # settings changes to the device as Aliyun property.set messages.
         self._command_sink: MQTTBridge | None = None
+        # A BLE write waits for the relay link and for the accessory's reply
+        # (up to ~50 s, `mqtt/ble_relay.py`), so it runs beside the command
+        # loop rather than in it: one silent accessory must not stall every
+        # other HA command. One write at a time per accessory, so two writes
+        # never interleave on the same relay session.
+        self._ble_tasks: set[asyncio.Task] = set()
+        self._ble_locks: dict[int, asyncio.Lock] = {}
 
     def set_command_sink(self, sink: MQTTBridge) -> None:
         """Wire the MQTT bridge so HA setting changes reach the device in real time."""
@@ -178,25 +186,54 @@ class CommandRouter:
             log.warning("Refused %s on accessory %d: %s", entity.key, ble_id, exc)
             return
 
-        sent = await self._command_sink.publish_ble_command(
-            parent, ble_dev, cmd, frame_payload)
-        if not sent:
-            return
-        # Optimistic, like a real device's: the accessory acknowledges the write
-        # but its next status is what actually confirms it, and that is a poll
-        # away. Reflecting immediately keeps the control from snapping back.
-        # A button has no state to reflect — and no `value_path`, so writing one
-        # anyway would file it under the empty string.
-        #
-        # The leading segment names the block the accessory's parser fills
-        # (`states` or `consumables`, see devices/ble.py), so the reflection has
-        # to land in that one; an unsectioned path is a `states` field.
-        if entity.value_path:
-            section, _, field = entity.value_path.rpartition(".")
-            ble_dev.state.setdefault(section or "states", {})[field] = value
-        if self._ble_registry:
-            self._ble_registry.mark_dirty()
-        await self._publisher.publish_ble_state(ble_dev)
+        task = asyncio.create_task(
+            self._write_ble(parent, ble_dev, cmd, frame_payload),
+            name=f"ble-write-{ble_id}")
+        self._ble_tasks.add(task)
+        task.add_done_callback(self._ble_tasks.discard)
+
+    async def cancel_ble_writes(self) -> None:
+        """Cancel every BLE write in flight; called at shutdown.
+
+        A cancelled write is a frame that may or may not have reached the
+        accessory, exactly as a write that timed out is; its next status read,
+        after restart, is what says whether it applied.
+        """
+        for task in list(self._ble_tasks):
+            task.cancel()
+        await self.wait_for_ble_writes()
+
+    async def wait_for_ble_writes(self) -> None:
+        """Wait for every BLE write in flight; for shutdown and tests."""
+        while self._ble_tasks:
+            await asyncio.gather(*list(self._ble_tasks), return_exceptions=True)
+
+    async def _write_ble(self, parent: Any, ble_dev: Any, cmd: int,
+                         frame_payload: bytes) -> None:
+        """Send one accessory write, then ask for the read that confirms it."""
+        ble_id = ble_dev.petkit_id
+        lock = self._ble_locks.setdefault(ble_id, asyncio.Lock())
+        async with lock:
+            try:
+                sent = await self._command_sink.publish_ble_command(
+                    parent, ble_dev, cmd, frame_payload)
+            except Exception:
+                log.exception("BLE write to accessory %d failed", ble_id)
+                return
+            if not sent:
+                return
+        # No optimistic reflection, deliberately. The accessory acknowledges a
+        # well-framed write unconditionally, so the write value is a claim the
+        # device never made, and the next status read walks it straight back —
+        # the control flickering between the echo and the device is that lie
+        # being corrected on a timer. Instead the read asked for here puts the
+        # accessory's real answer on the wire now rather than an interval away;
+        # the state publish then follows when the reading actually lands.
+            try:
+                await self._command_sink.request_ble_reading(parent, ble_dev)
+            except Exception as exc:  # a missed confirmation read is not a failed write
+                log.warning("Could not ask accessory %d's parent for a confirmation "
+                            "read: %s", ble_id, exc)
 
     async def handle_command(self, message: Any) -> None:
         """Apply one HA command published to petkit-local/{device_id}/cmd/{suffix}.

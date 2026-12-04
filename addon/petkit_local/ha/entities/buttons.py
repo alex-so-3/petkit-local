@@ -117,8 +117,6 @@ FOUNTAIN_W7H_BUTTONS = [
               icon="mdi:water-sync"),
     EntityDef(component="button", key="fountain_refill", name="Refill",
               icon="mdi:water-plus"),
-    EntityDef(component="button", key="fountain_water_change", name="Water Change",
-              icon="mdi:water-boiler-alert"),
     # What the removed `pause_fountain`/`resume_fountain` were reaching for.
     # Those wrote `{"power": 0|1}` through `property.set`, and `power` is not
     # among this firmware's set handlers, so they wrote a field nothing reads.
@@ -127,4 +125,16 @@ FOUNTAIN_W7H_BUTTONS = [
     # camera litter boxes get, for the same reason.
     EntityDef(component="button", key="power_off", name="Power Off", icon="mdi:power-off"),
     EntityDef(component="button", key="power_on", name="Power On", icon="mdi:power-on"),
+]
+
+#: W7H buttons that were published once and must now be cleared from HA.
+#:
+#: Water Change sent `start_action: 5`, which crashes the device
+#: (`codes.FOUNTAIN_W7H_START_ACTIONS_CRASH`). Dropping it from the list above
+#: would only stop re-announcing it; the retained config would keep the entity
+#: alive in HA, pressable and routed nowhere. Listing it here has the publisher
+#: empty that retained config (`CategorySpec.model_retired`).
+FOUNTAIN_W7H_RETIRED_BUTTONS = [
+    EntityDef(component="button", key="fountain_water_change", name="Water Change",
+              icon="mdi:water-boiler-alert"),
 ]

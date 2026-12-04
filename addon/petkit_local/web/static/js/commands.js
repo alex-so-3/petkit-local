@@ -80,11 +80,23 @@ async function sendAction(el, id, action, destructive, name) {
   });
 }
 async function setEntity(id, key, value, onAccepted, kind) {
+  // A BLE accessory no longer echoes writes — its ACK proves nothing, so only
+  // its next status counts. Until that read lands the control would snap back
+  // to the old value on the next repaint and read as a failed write, so the
+  // choice is held as pending (marked dirty) and `controlRow` drops it when
+  // the device reports it, or refuses it. Real devices still get the server's
+  // optimistic state, so they need none of this.
+  const hold = kind === 'ble';
+  if (hold) PENDING_EDITS.set(editKey(id, key), value);
   post(
     id,
     { entity: key, value },
     r => {
-      if (r.ok && onAccepted) onAccepted();
+      if (r.ok) {
+        if (onAccepted) onAccepted();
+      } else if (hold) {
+        PENDING_EDITS.delete(editKey(id, key));
+      }
       toast(
         r.ok
           ? r.delivered === 'mqtt'

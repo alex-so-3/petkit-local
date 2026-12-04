@@ -429,8 +429,7 @@ def test_the_job_buttons_send_actions_the_firmware_accepts():
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
     for key, expected in [("fountain_flush", 1),
-                          ("fountain_refill", 2),
-                          ("fountain_water_change", 5)]:
+                          ("fountain_refill", 2)]:
         suffix, envelope = ALL_ACTIONS[key](device)
         assert suffix == "start"
         assert envelope["method"] == "thing.service.start"
@@ -444,10 +443,59 @@ def test_no_button_sends_an_action_that_is_not_a_job():
     from petkit_local.ha.commands import ALL_ACTIONS
 
     device = Device(device_type="w7h", petkit_id=1, serial_number="W")
-    for key in ("fountain_flush", "fountain_refill", "fountain_water_change"):
+    for key in ("fountain_flush", "fountain_refill"):
         _, envelope = ALL_ACTIONS[key](device)
         assert envelope["params"]["start_action"] \
             not in codes.FOUNTAIN_W7H_START_ACTIONS_NOT_WORK
+
+
+def test_the_crashing_action_cannot_be_built():
+    """`start_action: 5` is accepted by the firmware and crashes it (upstream
+    PR #39). Refused, so the panel answers 400 rather than a 500."""
+    from petkit_local.devices.base import Refused
+    from petkit_local.ha.commands import ALL_ACTIONS, _fountain_start
+
+    assert 5 in codes.FOUNTAIN_W7H_START_ACTIONS  # why the whitelist is not enough
+    for crash in codes.FOUNTAIN_W7H_START_ACTIONS_CRASH:
+        with pytest.raises(Refused):
+            _fountain_start(crash)
+    assert "fountain_water_change" not in ALL_ACTIONS
+    # A REPORTED water change is still decoded; only sending one is forbidden.
+    assert codes.FOUNTAIN_W7H_WORK_MODES[5] == "water change"
+
+
+def test_water_change_is_retired_not_published():
+    from petkit_local.ha.categories import get_retired_entities_for_device
+
+    device = Device(device_type="w7h", petkit_id=1, serial_number="W")
+    published = {e.key for e in get_entities_for_device(device)}
+    retired = {e.key for e in get_retired_entities_for_device(device)}
+    assert "fountain_water_change" not in published
+    assert retired == {"fountain_water_change"}
+    # Nobody else retires anything.
+    other = Device(device_type="t4", petkit_id=2, serial_number="T")
+    assert get_retired_entities_for_device(other) == []
+
+
+async def test_publishing_discovery_clears_the_retired_button():
+    """Dropping the entity only stops re-announcing it; HA keeps a retained
+    config alive. The publisher must empty it."""
+    from petkit_local.devices.registry import DeviceRegistry
+    from petkit_local.ha.publisher import HAPublisher
+    from tests._fakes import FakeMqttClient
+
+    reg = DeviceRegistry()
+    dev = reg.get_or_create(petkit_id=7, device_type="w7h", serial_number="W")
+    pub = HAPublisher(reg, {})
+    pub._client = FakeMqttClient()
+    pub._connected = True
+    await pub.publish_discovery(dev)
+
+    sent = {topic: payload for topic, payload, _ in pub._client.published}
+    topic = "homeassistant/button/petkit_7_fountain_water_change/config"
+    assert sent.get(topic) == ""
+    assert all(e.key != "fountain_water_change"
+               for e in pub._commands._entity_index[7].values())
 
 
 def test_an_action_the_firmware_rejects_cannot_be_built():

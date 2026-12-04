@@ -1859,7 +1859,14 @@ button.help[aria-expanded='true'] {
 
 /* A number typed but not yet sent. Without this it looks identical to the
    device's own value, which is misleading now that an unsent edit survives a
-   repaint instead of being wiped by it. */
-.cn input.dirty {
+   repaint instead of being wiped by it. A BLE switch or select earns the same
+   mark: the write is sent but unconfirmed, and only the device's next status
+   retires it. */
+.cn input.dirty,
+.cn select.dirty {
   border-color: var(--warn);
+}
+
+.sw input.dirty + .sl {
+  box-shadow: 0 0 0 2px var(--warn);
 }

@@ -29,7 +29,9 @@ from typing import TYPE_CHECKING, Any
 from petkit_local.devices import defaults
 from petkit_local.devices.base import Device
 from petkit_local.devices.registry import DeviceRegistry
-from petkit_local.ha.categories import get_entities_for_device
+from petkit_local.ha.categories import (
+    get_entities_for_device, get_retired_entities_for_device,
+)
 from petkit_local.ha.command_router import CommandRouter
 from petkit_local.ha.entities.ble import get_ble_entities
 from petkit_local.ha.entities.pet import PET_SENSORS
@@ -240,6 +242,10 @@ class HAPublisher:
                         self._hub.publish("connect", device.petkit_id,
                                           f"offline (no contact for >{timeout}s)")
 
+    async def cancel_pending_writes(self) -> None:
+        """Cancel accessory writes still in flight (`CommandRouter`); shutdown only."""
+        await self._commands.cancel_ble_writes()
+
     async def publish_discovery(self, device: Device) -> None:
         """Announce every entity of `device` and rebuild its command index."""
         if not self._client or not self._connected:
@@ -263,6 +269,13 @@ class HAPublisher:
                 state_topic=state_topic,
             )
             await self._emit(topic, json.dumps(payload), retain=True)
+
+        # A control this model no longer publishes (unsafe, see
+        # `CategorySpec.model_retired`): an empty retained config removes it
+        # from HA instead of leaving a pressable orphan.
+        for entity in get_retired_entities_for_device(device):
+            await self._emit(discovery_topic(entity, device.petkit_id, self._prefix),
+                             "", retain=True)
 
         log.info("Published %d discovery configs for %s (id=%d)", len(entities), device.device_type, device.petkit_id)
 

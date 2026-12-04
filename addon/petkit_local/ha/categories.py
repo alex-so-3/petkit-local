@@ -26,7 +26,7 @@ from petkit_local.events import codes
 from petkit_local.ha.discovery import EntityDef
 from petkit_local.ha.entities.buttons import (
     FEEDER_BUTTONS, FEEDER_CAMERA_BUTTONS, FEEDER_DUAL_BUTTONS,
-    FOUNTAIN_BUTTONS, FOUNTAIN_W7H_BUTTONS,
+    FOUNTAIN_BUTTONS, FOUNTAIN_W7H_BUTTONS, FOUNTAIN_W7H_RETIRED_BUTTONS,
     LITTER_BUTTONS, LITTER_CAMERA_BUTTONS, LITTER_T4_BUTTONS, LITTER_T6_BUTTONS,
 )
 from petkit_local.ha.entities.camera import CAMERA_ENTITIES
@@ -116,6 +116,18 @@ class CategorySpec:
     #: `tests/test_entity_backing.py` exists to catch. Excluding is not the same
     #: as deleting: the entity stays real for every other model in the family.
     model_excludes: tuple[tuple[str, frozenset[str]], ...] = ()
+    #: `(codename, entities)` a model USED to publish and must now clear.
+    #:
+    #: Not published, not routed: the publisher sends an empty retained config
+    #: for each so HA removes the entity instead of keeping an orphan that can
+    #: still be pressed. Only for a control that is unsafe to leave exposed —
+    #: entity keys are user state.
+    model_retired: tuple[tuple[str, tuple[EntityDef, ...]], ...] = ()
+
+    def retired_for(self, device_type: str = "") -> list[EntityDef]:
+        """Entities this model once published and must clear from HA."""
+        codename = device_type.lower()
+        return [e for model, gone in self.model_retired if model == codename for e in gone]
 
     def entities_for(self, has_camera: bool, device_type: str = "") -> list[EntityDef]:
         """HA entity definitions for one device, in discovery order.
@@ -316,6 +328,7 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
                      *FOUNTAIN_W7H_CAMERA_SWITCHES, *FOUNTAIN_W7H_NUMBERS,
                      *FOUNTAIN_W7H_SELECTS, *FOUNTAIN_W7H_TIMES)),
         ),
+        model_retired=(("w7h", tuple(FOUNTAIN_W7H_RETIRED_BUTTONS)),),
         # The water-treatment jobs. A live W7H sent `work_start` (2026-08-01)
         # and `add_water_over` a second after a `drink_start`; neither is a
         # thing any other EverSweet does, so neither belongs on the shared list.
@@ -388,6 +401,12 @@ def spec_for_device(device: Device) -> CategorySpec | None:
         if device.device_type in spec.device_types:
             return spec
     return None
+
+
+def get_retired_entities_for_device(device: Device) -> list[EntityDef]:
+    """Entities this device once published and whose HA config must be cleared."""
+    spec = spec_for_device(device)
+    return spec.retired_for(device.device_type) if spec else []
 
 
 def get_entities_for_device(device: Device) -> list[EntityDef]:

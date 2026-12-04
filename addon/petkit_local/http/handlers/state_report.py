@@ -31,9 +31,22 @@ from petkit_local.events.normalize import clear_completed_t4_calibration
 from petkit_local.events.history import record_report_readings
 from petkit_local.http.handlers._common import device_id, request_device
 from petkit_local.utils.capture import capture_record
+from petkit_local.utils.const import DEVICE_TYPES_STATE_REPORT_LOCAL_TIME
 from petkit_local.utils.timeutil import cloud_timestamp
 
 log = logging.getLogger(__name__)
+
+
+def state_report_offset(device) -> float | None:
+    """The UTC offset to stamp on this device's `dev_state_report` reply.
+
+    The firmware of a model in `DEVICE_TYPES_STATE_REPORT_LOCAL_TIME` sets its
+    clock's timezone from this string, so it gets its own offset; anything else
+    (and an unidentified device) gets None, the historical `+0000`.
+    """
+    if device is None or device.device_type.lower() not in DEVICE_TYPES_STATE_REPORT_LOCAL_TIME:
+        return None
+    return device.timezone_offset
 
 
 def _extract_state(text: str) -> dict:
@@ -164,6 +177,11 @@ async def handle_state_report(request: web.Request) -> web.Response:
             # visible regression. Events carry a state snapshot of their own,
             # so the cloud can afford to be quiet and we cannot.
             "interval": 30,
-            "time": cloud_timestamp(),
+            # LOCAL time with the device's own offset, not UTC: the firmware
+            # takes its timezone from this field and sets the RTC its scheduled
+            # feeds fire against, so `+0000` here fires every meal two hours late
+            # on a UTC+2 box (cloud_timestamp). An unidentified device (no offset
+            # to speak for) falls back to UTC.
+            "time": cloud_timestamp(offset_hours=state_report_offset(device)),
         }
     })
