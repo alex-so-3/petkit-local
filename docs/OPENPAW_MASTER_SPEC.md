@@ -133,16 +133,17 @@ in TODO.md "Phase 1 follow-ups" and do not block Phase 2.
 ### Phase 2 — Manufacturer abstraction (2.9.x)
 Preceded by the upstream safety ports (W7H #39, single-hopper #29/#36, time/DST #30/#47, BLE relay
 #60). PR-level detail and status live in TODO.md "Phase 2 delivery sequence".
-- [ ] P2.1 Core contracts in `petkit_local/core/`: identity and relationships, graded capabilities, command request/receipt/state, adapter Protocol and host; import-boundary test.
-- [ ] P2.2 Manufacturer-neutral history: PetKit reading map and identity literals move to `manufacturers/petkit/`; additive episode identity columns.
-- [ ] P2.3 One command-delivery path with receipts; actuator commands expire (ADR-0008); bounded command log, read-only API.
-- [ ] P2.4 Command evidence from `_reply`, D4S feed-id echo and `property/post` echo; W7H deep clean on top.
-- [ ] P2.5 Thin PetKit adapter wrapping existing lifecycle order; read-only `/api/v2` device, capability and command views.
+Released in 2.9.0 (2026-12-04). The phase gate stays open until the owner's device test of 2.9.0 is recorded; see TODO.md.
+- [x] P2.1 Core contracts in `petkit_local/core/`: identity and relationships, graded capabilities, command request/receipt/state, adapter Protocol and host; import-boundary test.
+- [x] P2.2 Manufacturer-neutral history: PetKit reading map and identity literals move to `manufacturers/petkit/`; additive episode identity columns.
+- [x] P2.3 One command-delivery path with receipts; actuator commands expire (ADR-0008); bounded command log, read-only API.
+- [x] P2.4 Command evidence from `_reply`, D4S feed-id echo and `property/post` echo; W7H deep clean on top.
+- [x] P2.5 Thin PetKit adapter wrapping existing lifecycle order; read-only `/api/v2` device, capability and command views.
 - [x] P2.6 Separate smart home discovery from manufacturer logic: builders moved out of `ha/`, HA discovery pinned by a golden test. `IntegrationSink` and a `--no-ha` boot test deliberately not done (see TODO).
 - [ ] P2.7 MCP server, Tier 1 (read-only diagnostics, local stdio). See section 19; needs no authentication change.
 
 ### Phase 3 — OpenPaw transition (2.10.x)
-- [ ] P3.1 Reconcile vision, roadmap, ADRs, compatibility catalogue and contribution docs.
+- [ ] P3.1 Reconcile vision, roadmap, ADRs, compatibility catalogue and contribution docs. Catalogue foundation: `docs/DEVICE_COMPATIBILITY.md`, kept in step with the code by a test.
 - [ ] P3.2 Review standalone auth and public MQTT/API contracts; plan backward-compatible branding without changing package/add-on IDs or storage paths.
 - [ ] P3.3 MCP server, Tier 2: local issue registry, protocol-gap detectors and coding-agent prompt generation, with injection and redaction fixtures; shares the redacted support bundle.
 - [ ] P3.4 MCP server: authenticated HTTP transport and Tier 3 (allow-listed settings writes, out-of-band approval, audit, panel-only kill switch), per capability and only after hardware verification of its command path.

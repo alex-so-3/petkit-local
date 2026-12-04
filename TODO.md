@@ -56,6 +56,9 @@ decisions are in [docs/adr/](docs/adr/). Starts after the Step 1 upstream safety
 ports. Each PR ticks its line here, records fixture/hardware status, and
 refreshes [Upstream tracking](#upstream-tracking). No release without approval.
 
+Status: **released in 2.9.0** (2026-12-04), fixture-tested and **hardware-unverified**. The checklist in PR #35 is
+the device test; results belong on the gate item below.
+
 - [x] **Step 0 — documentation reconciliation:** TODO, persistent-history status, master spec Phase 2 split and ADRs 0001–0009.
 - [x] **P2.1 Core contracts** (`petkit_local/core/`, `feat/core-contracts`): `DeviceIdentity` and relationships, `Capability` with support grade, `CommandRequest`/`CommandReceipt`/`CommandState`, `ManufacturerAdapter` Protocol, `DeviceSnapshot`, `AdapterHost`. Import-boundary test: `core/` imports no manufacturer, transport or integration module. `events/history.py` re-exports the identity; persisted history keys unchanged. Not yet used by runtime code (P2.3/P2.5 wire it in).
 - [x] **P2.2 Manufacturer-neutral history** (`refactor/history-manufacturer-neutral`): move the PetKit `READINGS` key map to `manufacturers/petkit/`; history store and episodes receive a `DeviceIdentity` instead of literal `"petkit"`; additive `manufacturer`/`native_id` on `history_episodes` with a 2.7.x database migration test. Done: `EventStore.record_readings` takes an identity and finished readings; the raw `events` table projects as `RAW_EVENTS_MANUFACTURER`; existing episode keys unchanged. The backfill is a single idempotent `UPDATE` at startup rather than a cursor, since it touches only rows lacking identity.
@@ -65,12 +68,31 @@ refreshes [Upstream tracking](#upstream-tracking). No release without approval.
 - [x] **P2.6 Integration boundary** (partly; `refactor/integration-boundary`): move PetKit command builders out of `ha/` (re-export shim kept); `mqtt/`, `http/` and `web/api/` stop importing `ha.*`; `IntegrationSink` Protocol implemented by the HA publisher, null sink without HA. Golden discovery snapshot test proves entity keys, unique IDs, topics and `value_path`s are unchanged; `--no-ha` test. Done: builders live in `manufacturers/petkit/commands.py`; `mqtt/bridge`, `web/api/{ble,schedules,sounds}`, the adapter and the timezone push no longer import them from `ha/`; `tests/test_ha_contract.py` pins all 729 discovery configs by SHA-256 (regenerate deliberately, see its docstring) and an allowlist of the `ha.*` imports still outside `ha/`. Not done, on purpose: `IntegrationSink` (the publisher is only a typing dependency of `mqtt/ble_relay` and `media/pipeline`, so a Protocol would add indirection without removing coupling); the transports still import the entity catalogue (`ha.categories`, `ha.learn`), because settings are defined there; `device_is_stale` still lives in `ha/publisher.py`; no automated `--no-ha` boot test (checked by hand on the earlier branch).
 - [ ] **Side PR — MQTT 5 refusal** (upstream #41) with 3.1.1 regression tests; independent of the above.
 - [ ] **Phase 2 gate:** full regression green, golden discovery unchanged, boundary and lifecycle-order tests, command lifecycle and TTL tests (A06 by fixture), optional-HA test (A08), no scheduled PetKit contact introduced, ARCHITECTURE/ADRs updated, hardware status recorded. Later: persist the command log (not in Phase 2).
+  - Met (fixtures): full regression green, golden discovery unchanged (729 configs), boundary and lifecycle-order tests, command lifecycle and TTL tests (A06), no scheduled PetKit contact introduced, ARCHITECTURE and ADRs updated.
+  - Open: the owner's device test of 2.9.0 (steps in PR #35: receipts, a supervised actuator, the 60 s expiry, HA entity counts); an automated `--no-ha` boot test (A08, checked by hand once); `device_is_stale` still lives in `ha/publisher.py`.
+
+## Phase 3 delivery sequence (OpenPaw, 2.10.x)
+
+Goal: the project identity, public contracts and security posture OpenPaw needs before a second
+manufacturer, without breaking any existing install. Identifiers do not change: Python package,
+add-on slug, image names, MQTT topics, storage paths, device ids and HA entity unique ids stay as they
+are (brief §25). Decisions recorded 2026-12-04: **rename user-facing text now** (the name is not yet
+cleared for trademark, domain or package availability, so this stays reversible), and **design and
+implement optional standalone authentication**, off by default.
+
+- [ ] **3.1 Device compatibility catalogue** (PR #36): `docs/DEVICE_COMPATIBILITY.md` per model, with a test tying it to the code and the README. Locality stays `unclassified` until provisioning and a WAN-blocked reconnect are recorded per model.
+- [ ] **3.2 Security review and authentication design:** review the 15 areas in brief §23 (standalone auth, Ingress boundary, MQTT auth, credential storage, redaction, proxy data, uploaded logs, media, listeners, enrolment, backups, patching, dependencies, API access control) and write ADR-0011: optional token, CSRF for cookie-based mutations, Ingress trusted only in verified Supervisor mode, migration path. Docs only.
+- [ ] **3.3 Implement optional authentication** per ADR-0011, behind a setting that defaults to off so existing installs are unaffected until enabled. Touches the panel, every panel API route and the Ingress path; own PR, own tests, hardware-independent.
+- [ ] **3.4 Public contracts:** document `/api/v2`, the HA and MQTT topic and payload schemas, and a versioning policy; a test pins the schemas.
+- [ ] **3.5 Migration plan and user-facing rename:** `docs/MIGRATION.md` listing what is frozen and the staged path for anything that may change later; then README, panel text, add-on display name, DOCS and the website say OpenPaw. Check first which logo and site assets carry the old wordmark and what a Home Assistant add-on store does when the display name changes. Keep `manufacturer: "PetKit"` on device entries, which names the device maker.
+- [ ] **3.6 Community guide** for adding a device: capture, fixture format, evidence grading, catalogue row.
+- [ ] **Phase 3 gate:** docs reconciled with the code (no duplicated authority), authentication tested with it off and on, existing installs and HA ids unchanged, rollback documented, hardware status recorded.
 
 ## Upstream tracking
 
 Upstream `alex-so-3/petkit-local` `main` is at `9f86e22` (Release 2.1.0,
 2026-08-12) and is fully merged here; all newer upstream work is in open PRs and
-issues. Last checked: 2026-12-04. Placement follows the plan above; details stay
+issues. Last checked: 2026-12-04 (re-checked after the 2.9.0 release: upstream `main` is still `9f86e22`; its newest activity is PR #60, already ported). Placement follows the plan above; details stay
 in the sections below.
 
 | Upstream item | Status here | Placement |
