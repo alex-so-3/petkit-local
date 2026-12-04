@@ -1,6 +1,6 @@
 # PetKit Home — context and roadmap
 
-Snapshot: 2026-12-04, 2.8.0 release candidate (2.7.0 released at `f941eea`, plus the upstream safety ports); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below for 2.9.x. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
+Snapshot: 2026-12-04, 2.9.0 release candidate (2.8.0 released: the upstream safety ports); OpenPaw Phase 1 closed with recorded limitations, Phase 2 planned below for 2.9.x. This is a living backlog, not a promise that an upstream report has been reproduced or that an upstream patch can be applied unchanged. Check the linked issue/PR and this fork again before starting work; open upstream items can later be merged or superseded. Unchecked items include work in an open PR until merged; distinguish implementation from hardware verification. The proposed OpenPaw direction is described in [the master specification](docs/OPENPAW_MASTER_SPEC.md); additional manufacturers remain future work.
 
 ## Context and goals
 

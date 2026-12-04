@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
 - New read-only, versioned API: `GET /api/v2/devices`,
   `/api/v2/devices/{id}`, `/api/v2/devices/{id}/capabilities` and
@@ -28,6 +28,20 @@
 - A feed, cancel-feed or `start` action (clean, dump, deodorize, W7H jobs)
   waiting for an HTTP device's next poll is dropped after 60 seconds instead of
   running whenever the device returns. Settings writes are unaffected.
+- Internal restructuring toward supporting more than one manufacturer: shared
+  contracts for devices, capabilities and commands, a PetKit adapter that owns
+  the device-facing MQTT transport, and the command builders moved out of the
+  Home Assistant package. Home Assistant entities, unique ids and topics are
+  unchanged (pinned by a test against all 729 discovery configs).
+- Upgrade: on first start the history episodes table gains `manufacturer` and
+  `native_id` columns and existing rows are filled in. It is additive and
+  idempotent; downgrading simply ignores the new columns.
+
+Upgrade note: a feed or clean queued while an HTTP-polling device is
+unreachable for more than a minute is now discarded instead of running on its
+next poll; the receipt shows `expired`. None of this has been validated on
+physical devices yet; please report anything odd with scheduled or manual
+feeds, W7H buttons or command status after upgrading.
 
 ## 2.8.0
 
