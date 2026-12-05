@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.1
+
+- A Bluetooth accessory you add, move or remove is now picked up sooner by a parent that polls over HTTP.
+  For 15 minutes after the change, `dev_ble_device` asks the parent to come back after 60 seconds instead of
+  an hour (an empty list is answered exactly as before). It is untested on an ESP32; a parent that ignores
+  the hint simply keeps its old schedule.
+
 ## 2.13.0
 
 - **Optional panel sign-in.** New add-on options `panel_auth` (`off` by default) and `panel_token`. With

@@ -10,6 +10,7 @@ Nothing here decodes a frame; that is `framing.py`, `w5.py` and `ctw3.py`.
 """
 from __future__ import annotations
 
+import time
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -342,6 +343,11 @@ def cloud_bindings(endpoint: str, payload: Any, parent_id: int) -> list[dict[str
     return [binding]
 
 
+#: The fields a parent's `dev_ble_device` entry is built from; changing one means the parent's copy
+#: of its list is out of date.
+LIST_FIELDS = frozenset({"link_with", "mac", "ble_type", "secret", "interval", "scan_type"})
+
+
 class BLERegistry(PersistedRegistry):
     """Every BLE accessory, keyed by its PetKit id, persisted to ble_devices.json.
 
@@ -356,7 +362,22 @@ class BLERegistry(PersistedRegistry):
                  flush_interval: float | None = None) -> None:
         """See `PersistedRegistry.__init__` for the arguments."""
         self._devices: dict[int, BLEDevice] = {}
+        #: When each parent's relay LIST last changed, in memory only. It lets
+        #: `dev_ble_device` ask a parent to come back soon after a change instead of
+        #: in an hour; a restart simply forgets it, which is harmless.
+        self._list_changed: dict[int, float] = {}
         super().__init__(persist_path, flush_interval=flush_interval)
+
+    def note_list_changed(self, *parent_ids: int) -> None:
+        """Record that these parents' `dev_ble_device` lists just changed."""
+        now = time.time()
+        for pid in parent_ids:
+            if pid:
+                self._list_changed[pid] = now
+
+    def list_recently_changed(self, parent_id: int, window: float) -> bool:
+        """True when this parent's list changed within the last `window` seconds."""
+        return time.time() - self._list_changed.get(parent_id, 0.0) < window
 
     def get(self, petkit_id: int) -> BLEDevice | None:
         """The accessory with this id, or None."""
@@ -389,6 +410,7 @@ class BLERegistry(PersistedRegistry):
         if petkit_id not in self._devices:
             return False
         dev = self._devices.pop(petkit_id)
+        self.note_list_changed(dev.link_with)
         log.info("BLE device removed: %s id=%d mac=%s", dev.ble_type, petkit_id, dev.mac)
         self.save()
         return True
@@ -425,10 +447,13 @@ class BLERegistry(PersistedRegistry):
         if pid in self._devices:
             dev = self._devices[pid]
             changed = False
+            old_parent = dev.link_with
             for k, v in kwargs.items():
                 if v and hasattr(dev, k) and getattr(dev, k) != v:
                     setattr(dev, k, v)
                     changed = True
+                    if k in LIST_FIELDS:
+                        self.note_list_changed(old_parent, dev.link_with)
             if changed:
                 # Same bug as DeviceRegistry.get_or_create had: the update was
                 # only ever written by some later, unrelated save().
@@ -438,6 +463,7 @@ class BLERegistry(PersistedRegistry):
         if dev.ble_type == "k3" and not dev.config:
             dev.config = dict(K3_DEFAULT_CONFIG)
         self._devices[pid] = dev
+        self.note_list_changed(dev.link_with)
         log.info("BLE device registered: %s id=%d mac=%s linked=%d",
                  dev.ble_type, pid, dev.mac, dev.link_with)
         self.save()

@@ -186,7 +186,8 @@ async def test_the_device_is_told_to_scan_for_a_paired_accessory():
     c = await _client(app)
     try:
         body = await (await c.get("/6/t5/dev_ble_device", headers=HDR)).json()
-        assert body["result"]["nextTick"] == 3600
+        # Just paired, so the parent is asked back soon rather than in an hour.
+        assert body["result"]["nextTick"] == 60
         # Lowercase on the wire: stored uppercase for comparison, sent in the
         # shape every captured cloud `dev_ble_device` uses.
         assert body["result"]["list"] == [
@@ -1607,3 +1608,60 @@ def test_w5_settings_block_matches_the_layout_three_implementations_agree_on():
                              0x04, 0xB0, 0x01, 0xE0]
     assert len(w5_config_payload({**state, "isLock": 1}, include_lock=True)) == 14
     assert w5_config_payload({k: v for k, v in state.items() if k != "smartSleepTime"}) is None
+
+
+async def _tick(ble, parent_type="t5", parent_id=10):
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=parent_id, device_type=parent_type, serial_number=f"SN{parent_id}")
+    app = create_app(reg, dict(DEVICE_CONFIG))
+    app["ble_registry"] = ble
+    c = await _client(app)
+    try:
+        r = await c.get(f"/6/{parent_type}/dev_ble_device", headers={"X-Device": f"id={parent_id}&sn=SN{parent_id}"})
+        return (await r.json())["result"]
+    finally:
+        await c.close()
+
+
+async def test_the_refetch_hint_lapses_back_to_an_hour(monkeypatch):
+    import time as _time
+    ble = BLERegistry()
+    ble.register(ble_type="ctw3", petkit_id=700, mac="aabbccddeeff", link_with=10)
+    assert (await _tick(ble))["nextTick"] == 60
+    real = _time.time()
+    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    assert (await _tick(ble))["nextTick"] == 3600
+
+
+async def test_an_unchanged_list_does_not_extend_the_hint(monkeypatch):
+    import time as _time
+    ble = BLERegistry()
+    ble.register(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
+    real = _time.time()
+    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    # A parent re-reporting the same accessory is not a change.
+    ble.register(ble_type="ctw3", petkit_id=700, mac="AABBCCDDEEFF", link_with=10)
+    assert (await _tick(ble))["nextTick"] == 3600
+
+
+async def test_moving_or_removing_an_accessory_hints_both_parents(monkeypatch):
+    import time as _time
+    ble = BLERegistry()
+    ble.register(ble_type="w5", petkit_id=700, mac="aabbccddeeff", link_with=10)
+    ble.register(ble_type="w5", petkit_id=701, mac="aabbccddeef0", link_with=11)
+    real = _time.time()
+    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 901)
+    assert not ble.list_recently_changed(10, 900) and not ble.list_recently_changed(11, 900)
+    ble.register(petkit_id=700, link_with=11)            # moved 10 -> 11
+    assert ble.list_recently_changed(10, 900) and ble.list_recently_changed(11, 900)
+    monkeypatch.setattr("petkit_local.devices.ble.registry.time.time", lambda: real + 5000)
+    ble.remove(701)
+    assert ble.list_recently_changed(11, 900)
+
+
+async def test_an_empty_answer_keeps_its_exact_shape_even_right_after_a_removal():
+    """The 30-byte empty body is deliberately left alone (see handle_ble_device)."""
+    ble = BLERegistry()
+    ble.register(ble_type="w5", petkit_id=700, mac="aabbccddeeff", link_with=10)
+    ble.remove(700)
+    assert await _tick(ble) == {"nextTick": 3600}

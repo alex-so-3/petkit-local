@@ -15,6 +15,13 @@ from aiohttp import web
 from petkit_local.http.handlers._common import no_device_response, request_device
 
 
+#: After a parent's accessory list changes, ask it to come back after this many seconds instead of an
+#: hour, for this long. Unverified on an ESP32 (a T5 obeys `nextTick`); worst case the parent ignores it.
+REFETCH_TICK_SECONDS = 60
+REFETCH_WINDOW_SECONDS = 900
+STEADY_TICK_SECONDS = 3600
+
+
 async def handle_ble_device(request: web.Request) -> web.Response:
     """List the BLE accessories this device should scan for and relay.
 
@@ -63,7 +70,11 @@ async def handle_ble_device(request: web.Request) -> web.Response:
         for ble_dev in ble_registry.non_k3_for_parent(device.petkit_id):
             ble_list.append(ble_dev.to_ble_list_entry())
 
-    result: dict = {"nextTick": 3600}
+    # Only when there IS a list (an empty answer is deliberately left byte-for-byte alone, see
+    # above) and it changed recently, so the parent picks the change up in about a minute.
+    soon = bool(ble_list and ble_registry
+                and ble_registry.list_recently_changed(device.petkit_id, REFETCH_WINDOW_SECONDS))
+    result: dict = {"nextTick": REFETCH_TICK_SECONDS if soon else STEADY_TICK_SECONDS}
     if ble_list:
         result["list"] = ble_list
     return web.json_response({"result": result})
