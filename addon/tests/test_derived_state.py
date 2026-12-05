@@ -194,8 +194,10 @@ async def test_d4s_eating_end_backfills_existing_other_events(event_store):
 
     event_id = await event_store.upsert_event({"device_id": 1, "device_type": "d4s",
         "event_type": "6", "event_kind": "other", "source": "http"})
+    # 22 is a litter code nobody has mapped; 19 used to be the example here, until a T4
+    # capture gave it an inferred meaning (events/codes.py::T4_DEODORIZING_EVENTS).
     other_id = await event_store.upsert_event({"device_id": 2, "device_type": "t4",
-        "event_type": "19", "event_kind": "other", "source": "http"})
+        "event_type": "22", "event_kind": "other", "source": "http"})
     await backfill_event_rows(event_store)
     assert (await event_store.get_event(event_id))["event_kind"] == "feeding"
     assert (await event_store.get_event(other_id))["event_kind"] == "other"

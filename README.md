@@ -105,6 +105,7 @@ seen, known issues) is in the [device compatibility catalogue](docs/DEVICE_COMPA
 | YumShare Dual-Hopper | D4SH | ✅ | — |
 | Fresh Element Gemini | D4S | — | — |
 | Pura Max | T4 | — | — |
+| Fresh Element Solo | D4 | — | — |
 
 Confirmed is not the same as complete: there can still be bugs, and features that are missing.
 The owner's D4S (firmware 1.198) has reported feeding, eating and idle activity during extended
@@ -112,6 +113,10 @@ operation. Feeds from both hoppers have reported their amounts in portions. Sepa
 readings are exposed, but the hopper-2-empty indication and feed result 4 still need further
 hardware confirmation. Leave the default device-facing MQTT TLS listener enabled; the unit tested
 here failed to resume heartbeats after one restart with it disabled.
+
+The owner's D4 (firmware 1.255) runs fully local: PetKit's cloud has never heard of it and answers `704`, and the
+add-on's own answers are what it uses. Scheduled and manual feeds have been reported, but a scheduled midnight
+meal did not run and the schedule's amount key is unconfirmed for this model; see [TODO.md](TODO.md).
 
 The owner's T4 (firmware 1.652) operates locally with the observed device product key and has
 litter-calibration support. Some event meanings and accessory telemetry remain under investigation;
@@ -138,7 +143,6 @@ to sit at "unknown".
 | YumShare Solo | D4H | ✅ | — |
 | YumShare Solo 2 | D4H | ✅ | ✅ |
 | YumShare Dual-Hopper 2 | D4SH | ✅ | ✅ |
-| Fresh Element Solo | D4 | — | — |
 | Feeder D3 | D3 | — | — |
 | Feeder / Feeder Mini | feeder, feedermini ‡ | — | — |
 | Pura Air smart spray | K2, K3 † | — | — |

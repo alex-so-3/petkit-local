@@ -240,7 +240,7 @@
 "homeassistant/event/petkit_8_cleaning_event/config": "8f9530d09eb9724a6e4c2aee94f4bf99a031304b0c849a0e3b7445cca80164c8",
 "homeassistant/event/petkit_8_error_event/config": "a46b06d1127c95a0abbc32f601bcaad33433ead0cfc41f0a381d5575d528cbd7",
 "homeassistant/event/petkit_8_toilet_event/config": "6104c1f30374525988eb8fd3f01073da9b20f634cb4a53892aa93c9d52129583",
-"homeassistant/event/petkit_9_cleaning_event/config": "e7eb464ec0b4dd76f08a2349b53adaccd991f8507bb67c0a88b36b5ac3545dac",
+"homeassistant/event/petkit_9_cleaning_event/config": "5d46b7bbbb17675d35ea5b49f09027a95c17f3284f52ead78acd518553919624",
 "homeassistant/event/petkit_9_error_event/config": "acb1ea234b0627a1898bc0fd5c4533abcc67bc35995d3c6213de467cc9248c38",
 "homeassistant/event/petkit_9_toilet_event/config": "bacbd4912631035630aa0f68bc649e056ae6f8073a9d7c716672be2cabe19249",
 "homeassistant/image/petkit_10_last_snapshot/config": "1f46e394b116be9fdf1a78f0bc1c8a9b6ff6b972f1d4fb85eb0fb7a60af76175",

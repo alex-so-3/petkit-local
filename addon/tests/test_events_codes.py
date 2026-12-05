@@ -66,7 +66,9 @@ def test_every_observed_code_is_classified_and_labelled():
 
 
 def test_unmapped_codes_stay_unmapped():
-    """12/19/22/23 are in neither the firmware RE nor any capture.
+    """12/19/22/23 are in neither the firmware RE nor any capture of a T5.
+
+    19 has one exception: a T4 capture maps it (inferred), for the T4 only.
 
     Mapping them to a plausible-looking neighbour would hide the moment a
     T6/T7 starts sending one; the warning path is the feature.
@@ -323,3 +325,17 @@ def test_litter_ble_relay_codes_are_system_detail():
 def test_feed_result_9_is_mapped():
     """Observed on a live D4SH with empty hoppers."""
     assert 9 in codes.FEED_RESULT
+
+
+def test_t4_event_19_is_an_inferred_deodorizing_start_for_the_t4_only():
+    """99 reports in one week, all {reason, pos, type: 1, item_id}, each between a
+    toilet visit (10) and a deodorizing completion (8). Timing, not firmware, so it
+    stays graded `inferred` and no other litter box inherits it."""
+    row = codes.lookup("19", "t4")
+    assert row is not None and row.grade == codes.INFERRED
+    assert row.kind == codes.KIND_CLEANING and row.role == codes.ROLE_START
+    assert row.firmware == ""  # none is known; none is invented
+    for other in ("t3", "t5", "t6", "t7"):
+        assert codes.lookup("19", other) is None, other
+    assert ingest.classify_event_kind("19", device_type="t4") == codes.KIND_CLEANING
+    assert ingest.event_type_label("19", "t4") == "Deodorizing started"

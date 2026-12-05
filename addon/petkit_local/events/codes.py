@@ -435,6 +435,22 @@ T4_LITTER_CALIBRATION_DONE = EventCode(
 )
 T4_LITTER_CALIBRATION_RESULTS = {1: "completed"}
 
+# T4 firmware 1.652, one week from the owner (2026-12): 99 code-19 reports, every
+# one {reason: 0, pos: 0, type: 1, item_id: 0}. Each follows a toilet-visit
+# summary (code 10) and precedes a deodorizing completion (code 8, start_reason 0)
+# by about 32 s in 49 of 51 such completions; the 18 periodic completions
+# (start_reason 1) have no 19 before them. The meaning is inferred from timing
+# alone: no firmware function is known, so none is invented. Per model, because
+# `lookup` does not filter by family and no other litter box has been seen to send it.
+T4_DEODORIZING_EVENTS = {
+    "19": EventCode(
+        kind=KIND_CLEANING, label="Deodorizing started", grade=INFERRED,
+        detail=True, role=ROLE_START, families=frozenset({"t4"}),
+        note="Inferred from timing in one week of T4 1.652 reports: it follows a "
+             "toilet visit and precedes the deodorizing completion (code 8) by "
+             "about 32 s. No firmware name is known."),
+}
+
 # D4S firmware 1.198: 76 code-6 reports have start_time matching an
 # earlier code-5 report, with eating=1 at start and eating=0 at completion.
 # The firmware dispatch is not yet recovered, so the interpretation is inferred.
@@ -450,6 +466,8 @@ D4S_EATING_EVENTS = {
 #: Codes absent from both the firmware RE and our wire. Left unmapped on
 #: purpose so `classify_event_kind` logs them once if a T6/T7 ever sends one,
 #: rather than silently bucketing them into a family they may not belong to.
+#: 19 is mapped for the T4 only (inferred, see its row); it stays unmapped for
+#: every other litter box.
 UNKNOWN_HTTP_CODES = frozenset({"12", "19", "22", "23"})
 
 
@@ -1469,6 +1487,8 @@ def lookup(event_type: str | None,
     key = str(event_type)
     if (device_type or "").lower() == "t4" and key == T4_LITTER_CALIBRATION_EVENT:
         return T4_LITTER_CALIBRATION_DONE
+    if (device_type or "").lower() == "t4" and key in T4_DEODORIZING_EVENTS:
+        return T4_DEODORIZING_EVENTS[key]
     if (device_type or "").lower() == "d4s" and key in D4S_EATING_EVENTS:
         return D4S_EATING_EVENTS[key]
 
@@ -1496,6 +1516,7 @@ def codes_for(device_type: str | None) -> dict[str, EventCode]:
     table = {**MQTT_EVENT_TOPICS, **HTTP_CODES_BY_CATEGORY.get(category, {})}
     if codename == "t4":
         table[T4_LITTER_CALIBRATION_EVENT] = T4_LITTER_CALIBRATION_DONE
+        table.update(T4_DEODORIZING_EVENTS)
     if codename == "d4s":
         table.update(D4S_EATING_EVENTS)
     return {key: code for key, code in table.items()
