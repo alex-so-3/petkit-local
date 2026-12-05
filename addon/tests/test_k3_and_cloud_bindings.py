@@ -469,3 +469,102 @@ async def test_an_endpoint_this_model_does_not_have_is_not_reported_as_a_problem
     finally:
         await c.close()
         await up.close()
+
+
+# --- guided Bluetooth add ---------------------------------------------------
+
+async def test_a_704_means_the_device_is_not_in_a_petkit_account():
+    """The owner's D4 was never added to PetKit, and PetKit answers 704 to anything
+    signed for it. That has to read as "ask a device that IS in the account", not as
+    a transport failure."""
+    async def cloud(request):
+        return web.json_response({"error": {"code": 704, "msg": "sign error"}})
+
+    reg, ble = _registries()
+    up, base = await _fake_cloud(cloud)
+    c = await _client(_panel(reg, ble, base))
+    try:
+        body = await (await c.post("/api/ble/import",
+                                   data=json.dumps({"device_id": 10}))).json()
+        assert body["imported"] == 0 and body["account_unknown"] is True
+    finally:
+        await c.close()
+        await up.close()
+
+
+async def test_an_account_with_nothing_to_import_is_not_an_unknown_account():
+    async def cloud(request):
+        return web.json_response({"result": {"list": []}})
+
+    reg, ble = _registries()
+    up, base = await _fake_cloud(cloud)
+    c = await _client(_panel(reg, ble, base))
+    try:
+        body = await (await c.post("/api/ble/import",
+                                   data=json.dumps({"device_id": 10}))).json()
+        assert body["imported"] == 0 and body["account_unknown"] is False
+    finally:
+        await c.close()
+        await up.close()
+
+
+async def test_the_pairing_secret_is_never_returned_by_the_api():
+    """Whoever holds it can operate the accessory over Bluetooth; the panel only needs
+    to know that one is stored (docs/SECURITY_REVIEW.md, area 5)."""
+    reg, ble = _registries()
+    ble.register(ble_type="ctw3", petkit_id=700, mac="A4C138E62B9E", link_with=10,
+                 secret="s3cr3t-value")
+    c = await _client(_panel(reg, ble))
+    try:
+        for response in (await c.get("/api/ble"),):
+            text = await response.text()
+            assert "s3cr3t-value" not in text
+            item = json.loads(text)["accessories"][0]
+            assert item["secret_set"] is True and "secret" not in item
+        # and the stored value is untouched
+        assert ble.get(700).secret == "s3cr3t-value"
+    finally:
+        await c.close()
+
+
+def _relay_setup():
+    reg = DeviceRegistry()
+    reg.get_or_create(petkit_id=10, device_type="t4", serial_number="SN10")
+    reg.get_or_create(petkit_id=20, device_type="d4", serial_number="SN20")
+    ble = BLERegistry()
+    ble.register(ble_type="ctw3", petkit_id=700, mac="A4C138E62B9E", link_with=10,
+                 secret="s3cr3t-value", interval=240)
+    return reg, ble
+
+
+async def test_relaying_an_accessory_through_another_device_changes_only_the_link():
+    reg, ble = _relay_setup()
+    c = await _client(_panel(reg, ble))
+    try:
+        r = await c.post("/api/ble/700/relay", data=json.dumps({"device_id": 20}))
+        assert r.status == 200
+        out = await r.json()
+        assert "hour" in out["note"]  # an HTTP parent is not told instantly; say so
+        dev = ble.get(700)
+        assert dev.link_with == 20
+        assert (dev.mac, dev.secret, dev.interval) == ("A4C138E62B9E", "s3cr3t-value", 240)
+        # the old parent no longer serves it, the new one does
+        assert [d.petkit_id for d in ble.non_k3_for_parent(10)] == []
+        assert [d.petkit_id for d in ble.non_k3_for_parent(20)] == [700]
+    finally:
+        await c.close()
+
+
+async def test_relay_refuses_what_cannot_work():
+    reg, ble = _relay_setup()
+    ble.register(ble_type="k3", petkit_id=701, mac="A4C138E62B9F", link_with=10)
+    c = await _client(_panel(reg, ble))
+    try:
+        post = lambda path, body: c.post(path, data=json.dumps(body))  # noqa: E731
+        assert (await post("/api/ble/999/relay", {"device_id": 20})).status == 404
+        assert (await post("/api/ble/700/relay", {"device_id": 12345})).status == 400
+        assert (await post("/api/ble/700/relay", {"device_id": 700})).status == 400  # BLE-only
+        assert (await post("/api/ble/701/relay", {"device_id": 20})).status == 400   # a K3
+        assert ble.get(700).link_with == 10 and ble.get(701).link_with == 10
+    finally:
+        await c.close()

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Bluetooth fountains: adding one is now guided. **Import from PetKit** leads the accessory card, and when
+  PetKit answers `704` (the device was never added to a PetKit account, as with a feeder you provisioned
+  only through this add-on) the panel says so and tells you to import on a device that is in your account.
+  An accessory registered under another device can be moved with one click, **Relay through this device**,
+  which changes only which device relays it. The by-hand form is renamed **Add by hand** and says to use
+  Import first. A device that polls over HTTP picks up its new list on its next fetch, which can be up to an
+  hour away.
+- The panel API no longer returns a Bluetooth accessory's pairing secret (it returns `secret_set`), nor in the
+  copy of the relay-list entry it shows. The secret lets whoever holds it operate the accessory over
+  Bluetooth; the devices themselves still receive it.
+- T4: event 19 is now labelled **Deodorizing started** (graded `inferred`). A week of T4 1.652 reports shows it
+  after every toilet visit and about 32 seconds before the deodorizing completion; no firmware name is known
+  and no other litter box is affected. The T4's Home Assistant "cleaning event" entity now declares this one
+  extra event type; entity keys and ids are unchanged.
+- Fresh Element Solo (D4, firmware 1.255) is listed as confirmed working locally. A scheduled midnight meal did
+  not run and its amount key is unconfirmed; see TODO.md.
+
 ## 2.10.0
 
 - Renamed to **LocalPaw** (formerly PetKit Home). Display text only: the add-on and repository names, the

@@ -51,6 +51,7 @@ from petkit_local.utils.paths import UnsafePathError, safe_join
 
 from petkit_local.web.api.ble import (
     api_ble_accessories, api_ble_command, api_ble_delete, api_ble_import, api_ble_poll,
+    api_ble_relay,
 )
 from petkit_local.web.api.devices import (
     api_ai_settings, api_capabilities, api_device_delete, api_device_detail,
@@ -246,6 +247,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_post("/api/ble/import", api_ble_import)
     app.router.add_delete("/api/ble/{id}", api_ble_delete)
     app.router.add_post("/api/ble/{id}/command", api_ble_command)
+    app.router.add_post("/api/ble/{id}/relay", api_ble_relay)
     app.router.add_post("/api/ble/{id}/poll", api_ble_poll)
 
     # --- patchers (on-device binary patches) ---

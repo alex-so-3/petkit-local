@@ -9,6 +9,10 @@ let ACCESSORIES = [];
 //: The last detail payload per device, so a panel can repaint from memory
 //: instead of flashing empty while a refresh is in flight.
 const DEV_DETAIL = new Map();
+// What the last "Import from PetKit" press said, per device. A toast lasts under three
+// seconds, which is too short for "this device is not in your PetKit account, so do X
+// instead", and the panel repaints on every tick, so the note lives here.
+const IMPORT_NOTES = new Map();
 //: Open/closed state, keyed "<deviceId>:<section>". A MAP rather than a Set
 //: because the two defaults differ — a device panel starts open, every
 //: `<details class="adv">` inside it starts closed — and a set can only say
@@ -365,7 +369,30 @@ onAction('ble-cloud-import', async el => {
     body: JSON.stringify({ device_id: Number(el.dataset.id) }),
   });
   el.disabled = false;
-  if (r.error) return toast('Error: ' + r.error);
+  const id = String(el.dataset.id);
+  if (r.error) {
+    IMPORT_NOTES.set(id, 'Error: ' + r.error);
+    loadDevices();
+    return toast('Error: ' + r.error);
+  }
+  if (r.account_unknown) {
+    // PetKit answered 704: it has never heard of this device, so asking can never work.
+    IMPORT_NOTES.set(
+      id,
+      'PetKit does not know this device — it was never added to your PetKit account, so it ' +
+        'cannot say which accessories it owns. Press Import on a device that is in your ' +
+        'account (a litter box or feeder you set up with the PetKit app). The accessory then ' +
+        'appears here under “Relay through this device”.',
+    );
+    loadDevices();
+    return toast('PetKit does not know this device');
+  }
+  IMPORT_NOTES.set(
+    id,
+    r.imported
+      ? `Imported ${r.imported} accessor${r.imported === 1 ? 'y' : 'ies'}. A device that polls over HTTP picks up its new list on its next fetch, which can be up to an hour away; restarting it makes it fetch sooner.`
+      : 'PetKit has no new accessories for this device.',
+  );
   // Every refusal is named rather than swallowed: an import that quietly
   // covers four of five accessories is worse than one that says so.
   const refused = (r.results || []).filter(
@@ -616,10 +643,47 @@ function importFromCloudBlock(id) {
   return `<div style="margin:0 0 4px">
     <button class="act" data-action="ble-cloud-import" data-id="${esc(id)}">Import from PetKit</button>
     ${help(
-      'Asks PetKit which accessories this device owns, and copies each one’s Bluetooth address and pairing secret across. The secret exists nowhere else — it cannot be worked out here — so this is the one way to get it without reading it off the accessory. Nothing is sent to PetKit until you press this.',
+      'Asks PetKit which accessories this device owns, and copies each one’s Bluetooth address and pairing secret across. It only works for a device that is in your PetKit account (one you set up with the PetKit app); a device you provisioned only through this add-on is unknown to PetKit. The secret exists nowhere else — it cannot be worked out here. Nothing is sent to PetKit until you press this.',
     )}
+    ${IMPORT_NOTES.has(String(id)) ? `<p class="sub" style="margin:6px 0 0">${esc(IMPORT_NOTES.get(String(id)))}</p>` : ''}
   </div>`;
 }
+
+// Accessories registered under a DIFFERENT device that this one could relay instead. The
+// usual case: the fountain was imported from a litter box that PetKit knows, but the
+// feeder across the room is the one in Bluetooth range. Only the link changes; the
+// address, secret and interval stay as they are. A K3 is excluded: it is linked from
+// its litter box, not relayed.
+function relayElsewhereBlock(d) {
+  const rows = DEVICES.filter(x => String(x.id) !== String(d.id)).flatMap(x =>
+    (x.ble || [])
+      .filter(b => b.type !== 'k3')
+      .map(
+        b => `<tr><td><b>${esc(b.type.toUpperCase())}</b> <span class="mut">#${esc(b.id)}</span></td>
+        <td><code>${esc(b.mac)}</code></td>
+        <td class="mut">relayed by ${esc(x.name || x.type)}</td>
+        <td><button class="act" data-action="ble-relay" data-id="${esc(b.id)}" data-to="${esc(d.id)}">Relay through this device</button></td></tr>`,
+      ),
+  );
+  if (!rows.length) return '';
+  return `<div style="margin:6px 0 10px"><div class="mut" style="margin-bottom:4px">Registered under another device${help(
+    'Already known to this add-on, but relayed by a different device. Move it here when this device is the one in Bluetooth range of the accessory. Only one device should relay an accessory at a time.',
+  )}</div><table class="stbl"><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+onAction('ble-relay', async el => {
+  el.disabled = true;
+  const r = await api('ble/' + encodeURIComponent(el.dataset.id) + '/relay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: Number(el.dataset.to) }),
+  });
+  el.disabled = false;
+  if (r.error) return toast('Error: ' + r.error);
+  IMPORT_NOTES.set(String(el.dataset.to), r.note || 'Moved.');
+  toast('Moved');
+  loadDevices();
+});
 
 function renderPanelBody(d) {
   const ents = d.entities || [];
@@ -770,9 +834,10 @@ function renderPanelBody(d) {
         : '<p class="mut" style="margin:0 0 10px">Nothing paired.</p>'
     }
     ${importFromCloudBlock(d.id)}
+    ${relayElsewhereBlock(d)}
     <details class="adv" data-toggle="dev-sec" data-id="${esc(d.id)}" data-sec="blepair" ${secOpen(d.id, 'blepair', false) ? 'open' : ''}>
-      <summary>Pair an accessory</summary>
-      <p class="sub">You need two things off the accessory: its <b>Bluetooth address</b> and its <b>pairing secret</b>. Both come from the accessory itself or from PetKit's app — there is no way to work them out here, and the accessory will refuse the connection without the right secret.</p>
+      <summary>Add by hand (Bluetooth address and pairing secret)</summary>
+      <p class="sub">Normally use <b>Import from PetKit</b> above, which fills these in. Only add by hand if PetKit cannot supply them. You need two things off the accessory: its <b>Bluetooth address</b> and its <b>pairing secret</b>. Both come from the accessory itself or from PetKit's app — there is no way to work them out here, and the accessory will refuse the connection without the right secret.</p>
       <div class="row">
         <div class="col"><label class="mut">Accessory</label>
           <select class="ble-type"><option value="w5">EverSweet 3 Pro / Solo (W5)</option><option value="w4">EverSweet (W4)</option><option value="ctw2">EverSweet Solo 2 (CTW2)</option><option value="ctw3">EverSweet Max Cordless (CTW3)</option><option value="k3">Pura Air spray (K3)</option></select></div>

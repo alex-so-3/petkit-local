@@ -94,9 +94,12 @@ class CloudRefused(Exception):
     a failure and should not be reported as one.
     """
 
-    def __init__(self, message: str, status: int = 0) -> None:
+    def __init__(self, message: str, status: int = 0, code: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+        #: PetKit's own error code from the body, when it sent one. 704 is the one
+        #: that means "this device is not in an account PetKit knows".
+        self.code = code
 
 
 async def fetch_as_device(session: aiohttp.ClientSession, upstream: str, device,
@@ -140,9 +143,9 @@ async def fetch_as_device(session: aiohttp.ClientSession, upstream: str, device,
             raise CloudRefused(
                 f"{endpoint}: PetKit rejected the signature (704). This device's "
                 "credential is one we issued, not one PetKit knows — sign it up "
-                "with PetKit first.")
+                "with PetKit first.", code=704)
         raise CloudRefused(f"{endpoint}: PetKit refused with {code} "
-                           f"{error.get('msg', '')}".strip())
+                           f"{error.get('msg', '')}".strip(), code=code if isinstance(code, int) else None)
 
     log.info("Asked PetKit for %s as device %d", endpoint, device.petkit_id)
     return payload

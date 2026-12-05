@@ -104,7 +104,10 @@ def _ble_view(dev: BLEDevice, reg: DeviceRegistry | None = None) -> dict[str, An
             "value": dig_path(dev.state, e.value_path) if e.value_path else None,
         } for e in entities],
         "mac": dev.mac,
-        "secret": dev.secret,
+        # Whether one is stored, never the value: it lets whoever holds it operate the
+        # accessory over Bluetooth, and nothing in the panel needs it back after saving
+        # (docs/SECURITY_REVIEW.md, area 5).
+        "secret_set": bool(dev.secret),
         "interval": dev.interval,
         "link_with": dev.link_with,
         "serial_number": dev.serial_number,
@@ -115,7 +118,8 @@ def _ble_view(dev: BLEDevice, reg: DeviceRegistry | None = None) -> dict[str, An
         "scan_type_is_guessed": dev.scan_type_is_guessed,
         # Exactly what `dev_ble_device` will hand the parent, so a user can see
         # whether what they typed is what the device will be told to scan for.
-        "wire_entry": dev.to_ble_list_entry(),
+        # What the parent is sent, minus the secret (the panel only reads `type` from it).
+        "wire_entry": {**dev.to_ble_list_entry(), "secret": "set" if dev.secret else ""},
         "state": dev.state,
     }
 
@@ -305,6 +309,7 @@ async def api_ble_import(request: web.Request) -> web.Response:
 
     results: list[dict[str, Any]] = []
     paired: list[Any] = []
+    refused_unknown = False
     async with aiohttp.ClientSession(timeout=CLOUD_TIMEOUT) as session:
         for endpoint in endpoints:
             try:
@@ -321,6 +326,7 @@ async def api_ble_import(request: web.Request) -> web.Response:
                     log.debug("PetKit has no %s for a %s", endpoint, device.device_type)
                 else:
                     results.append({"endpoint": endpoint, "outcome": str(e)})
+                    refused_unknown = refused_unknown or e.code == 704
                 continue
             except asyncio.CancelledError:
                 raise
@@ -347,6 +353,56 @@ async def api_ble_import(request: web.Request) -> web.Response:
         "imported": len(paired),
         "results": results,
         "accessories": [_ble_view(d, reg) for d in ble.all()],
+        # True when PetKit answered 704 and nothing came of it: this device is not in
+        # a PetKit account, so asking it can never work. The panel says what to do.
+        "account_unknown": refused_unknown and not paired,
+    })
+
+
+async def api_ble_relay(request: web.Request) -> web.Response:
+    """Relay an already-registered accessory through a different device.
+
+    POST body: `{device_id}`, the new parent. Changes `link_with` and nothing else, so
+    the Bluetooth address, the pairing secret and the interval are untouched; that is
+    why this is not the pairing form with half its fields left blank.
+
+    Both parents are told to refetch their list. A parent that is off MQTT picks the
+    change up on its own next fetch, which `dev_ble_device` schedules an hour out
+    (`nextTick: 3600`); the answer says so, because "instant" would be a lie.
+    """
+    ble = request.app["ble_registry"]
+    reg = request.app["registry"]
+    if ble is None:
+        return web.json_response({"error": "no BLE registry"}, status=503)
+    dev = ble.get(_path_id(request))
+    if dev is None:
+        return web.json_response({"error": "not found"}, status=404)
+    if dev.ble_type == "k3":
+        return web.json_response(
+            {"error": "a K3 is linked from its litter box, not relayed through another device"},
+            status=400)
+
+    body = await _json_body(request)
+    if not isinstance(body, dict):
+        return web.json_response({"error": "expected an object"}, status=400)
+    new_parent = to_int(body.get("device_id"), 0) or 0
+    parent = reg.get(new_parent)
+    if parent is None:
+        return web.json_response({"error": f"no device with id {new_parent}"}, status=400)
+    if parent.is_ble_only:
+        return web.json_response(
+            {"error": f"{device_display_name(parent)} has no Wi-Fi and cannot relay"}, status=400)
+
+    old_parent = dev.link_with
+    if old_parent != new_parent:
+        ble.register(ble_type=dev.ble_type, petkit_id=dev.petkit_id, link_with=new_parent)
+        for parent_id in {old_parent, new_parent} - {0}:
+            await _nudge_relay_list(request, parent_id)
+    return web.json_response({
+        "ok": True,
+        "accessories": [_ble_view(d, reg) for d in ble.all()],
+        "note": "A device that polls over HTTP picks up its new list on its next fetch, "
+                "which can be up to an hour away; restarting it makes it fetch sooner.",
     })
 
 
