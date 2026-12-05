@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.2
+
+- The add-on's Configuration tab now shows a readable name and explanation for every option instead of
+  the bare keys. The advanced ESP32 MQTT hostname option now says it needs DNS and has no effect while
+  proxy mode is on. Nothing else changed.
+
 ## 2.13.1
 
 - A Bluetooth accessory you add, move or remove is now picked up sooner by a parent that polls over HTTP.

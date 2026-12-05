@@ -1,6 +1,6 @@
 name: "LocalPaw"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
-version: "2.13.1"
+version: "2.13.2"
 slug: "petkitlocal"
 url: "https://github.com/eduardoribeiro/petkit-home"
 # Pull a published image rather than building on the user's machine. One

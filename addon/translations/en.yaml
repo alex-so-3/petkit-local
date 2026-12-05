@@ -1,0 +1,64 @@
+# Labels for the add-on's Configuration tab. Without this file Home Assistant shows the raw option keys.
+configuration:
+  api_url:
+    name: API URL for devices
+    description: >-
+      The address devices are told to call. Leave empty to detect this Home Assistant host's LAN IP
+      (recommended; embedded devices cannot resolve .local names). Set it only for a different address
+      or port.
+  bucket_endpoint:
+    name: Media upload address
+    description: >-
+      Where devices upload photos and video. Leave empty to derive it from the host IP and the port
+      9000 is published on.
+  ha_mqtt_host:
+    name: Home Assistant MQTT broker host
+    description: >-
+      The broker entities are published to. Auto-detected when you run the Mosquitto add-on. Leave empty
+      to skip Home Assistant publishing; devices still work.
+  ha_mqtt_port:
+    name: Home Assistant MQTT broker port
+    description: Port of the broker above (1883 for Mosquitto).
+  ha_mqtt_user:
+    name: Home Assistant MQTT user
+    description: Leave empty for an anonymous broker.
+  ha_mqtt_pass:
+    name: Home Assistant MQTT password
+    description: Leave empty for an anonymous broker.
+  log_level:
+    name: Log level
+    description: DEBUG is very detailed and fills the log quickly; use it only while investigating.
+  offline_timeout:
+    name: Offline timeout (seconds)
+    description: Seconds without contact before a device is shown as unavailable.
+  mqtt_tls:
+    name: TLS listener for device MQTT
+    description: >-
+      Adds a TLS listener (self-signed certificate) to the device-facing broker. Leave on; turning it
+      off made one device loop on signup.
+  mqtt_tls_port:
+    name: TLS listener port
+    description: >-
+      Port of that listener. Devices dial 443 from their firmware, so change this only together with
+      the matching port mapping in Network.
+  mqtt_strict_auth:
+    name: Enforce device MQTT signature
+    description: >-
+      Require the Aliyun HMAC signature on device MQTT connections. Off by default so a signature
+      nuance cannot lock a device out.
+  esp32_aliyun_mqtt_host:
+    name: Hand ESP32 devices an Aliyun-style MQTT hostname (advanced)
+    description: >-
+      Gives ESP32 devices the name <productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com instead of this
+      host's address. It needs your DNS to resolve exactly that name to this host, and it has no effect
+      while proxy mode is on. Leave off unless you are experimenting.
+  panel_auth:
+    name: Web panel sign-in
+    description: >-
+      off (default) changes nothing. token requires the panel token for the web panel and its API;
+      the Home Assistant sidebar entry keeps working without it.
+  panel_token:
+    name: Web panel token
+    description: >-
+      At least 24 characters. Required when sign-in is on; without a valid one the panel answers 503
+      while devices keep working. Changing it signs every browser out.

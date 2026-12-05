@@ -48,7 +48,7 @@ PetKit device ──HTTP───► petkit-local ──MQTT discovery──► 
 | `mqtt_strict_auth` | `false` | Enforce the Aliyun HMAC signature. Off by default so a signature nuance cannot lock a device out. |
 | `panel_auth` | `off` | `token` makes the web panel and its API require a sign-in; `off` changes nothing. See *Panel sign-in* below. Not settable from the panel itself, on purpose. |
 | `panel_token` | *(empty)* | The token, at least 24 characters. With `panel_auth: token` and no valid token the panel answers 503 (the devices keep working). |
-| `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. Linux models are unaffected. |
+| `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. It has no effect while proxy mode is on. Linux models are unaffected. |
 
 Fresh Element Gemini D4S firmware 1.198 was tested with the default
 `mqtt_tls: true`. It uses HTTP heartbeats for state and commands; no device MQTT
