@@ -18,7 +18,7 @@ with a stated reason), **ok** (checked, nothing found) or **not reviewed**.
 | 2 | Home Assistant Ingress boundary | gap (untested) | medium |
 | 3 | MQTT authentication and authorisation | by design + gap | medium |
 | 4 | Device credential storage | ok, with a note | low |
-| 5 | Secret handling | ok | low |
+| 5 | Secret handling | ok for device secrets; **BLE pairing secret is returned** | medium |
 | 6 | Log redaction | partly reviewed | low |
 | 7 | Cloud proxy data | by design | medium |
 | 8 | Uploaded device logs | partly reviewed | low |
@@ -74,14 +74,21 @@ owner-only on disk. Credentials are stored as plain JSON, **not encrypted at res
 accepted position for a local service. The SQLite database, captures and uploaded media use default
 file modes, which were **not verified** here.
 
-### 5. Secret handling: ok
+### 5. Secret handling: ok for device secrets, with one exception, medium
 
 The panel API's device summary and detail do not return `api_secret`, `mqtt_device_secret` or
-`signing_secret` (searched `web/api`, `web/hub.py`, `web/panel.py`: none). The signed `XDevice` envelope
+`signing_secret` (searched `web/api`, `web/hub.py`, `web/panel.py`). The signed `XDevice` envelope
 credential is stripped with `telemetry_only()` before MQTT params reach `device.state`, which the panel
-renders verbatim (AGENTS.md invariant). Note that `state` can still contain what the device reports
-about itself, including its Wi-Fi network name and address, so panel access is a privacy matter, not
-only a control matter.
+renders verbatim (AGENTS.md invariant).
+
+**Exception, found after this review was first published:** the Bluetooth accessory API returns each
+accessory's pairing `secret` (`web/api/ble.py`, `"secret": dev.secret`), and the accessory form shows it.
+That secret lets whoever holds it connect to the fountain or purifier over Bluetooth and operate it, so
+panel access (area 1) exposes it as well as control. The first pass missed it because it searched for the
+device-level secret names only. It is not a secret the panel needs to display after saving; withholding it
+from list responses (and showing only whether one is set) is a small change, noted as a follow-up. Note
+also that `state` can still contain what the device reports about itself, including its Wi-Fi network name
+and address, so panel access is a privacy matter, not only a control matter.
 
 ### 6. Log redaction: partly reviewed, low
 
@@ -161,9 +168,10 @@ bounds the age of what ships.
    configuration.
 4. **Check Supervisor-caller verification** (area 2) on a real add-on install, and the per-topic MQTT
    reach (area 3) with a second authenticated client.
-5. **Verify file modes** of `petkit.db`, captures and uploaded media, and tighten to `0600`/`0700` where
+5. **Stop returning the Bluetooth pairing `secret` in accessory list responses** (area 5): show "set / not set" and accept a new value on write.
+6. **Verify file modes** of `petkit.db`, captures and uploaded media, and tighten to `0600`/`0700` where
    nothing needs more.
-6. Review the live log and activity ring for credential content (area 6).
+7. Review the live log and activity ring for credential content (area 6).
 
 Nothing here recommends breaking existing device communication; every change above is additive or off
 by default.
