@@ -26,6 +26,7 @@ from aiohttp import web
 from petkit_local.devices import payloads
 from petkit_local.devices.base import Device
 from petkit_local.devices.ble.k3 import update_linked_k3
+from petkit_local.devices.ble.relay_apply import apply_relayed_content
 from petkit_local.events.ingest import (
     apply_derived_state, apply_state_snapshot, entity_for_event, from_event_report,
     parse_event_report_form,
@@ -227,6 +228,15 @@ async def handle_event_report(request: web.Request) -> web.Response:
     if k3 is not None and ha_publisher is not None:
         await ha_publisher.publish_ble_discovery(k3)
         await ha_publisher.publish_ble_state(k3)
+
+    # A parent relaying a Bluetooth accessory over HTTP reports what the accessory said as event
+    # 53 (the MQTT equivalent is ble_response/post). Without this a CTW3 behind an HTTP-only
+    # ESP32 feeder relayed readings that nothing read. Seen on a D4, 2026-12-05.
+    if str(row.get("event_type")) == "53" and content:
+        ble_dev, fragment, _ = apply_relayed_content(request.app.get("ble_registry"), content)
+        if ble_dev is not None and fragment and ha_publisher is not None:
+            await ha_publisher.publish_ble_discovery(ble_dev)
+            await ha_publisher.publish_ble_state(ble_dev)
 
     # Applied AFTER the state block, so a derived timestamp is not overwritten
     # by the report the same request carried. Shared with `mqtt/bridge.py`.

@@ -23,8 +23,9 @@ import time
 from typing import TYPE_CHECKING
 
 from petkit_local.devices.ble.k3 import update_linked_k3
-from petkit_local.devices.ble import ble_command_frame, parser_for
+from petkit_local.devices.ble import ble_command_frame
 from petkit_local.devices.ble.framing import _iter_ble_frames
+from petkit_local.devices.ble.relay_apply import apply_relayed_content
 from petkit_local.utils.coerce import to_int
 from petkit_local.utils.dicts import dig
 
@@ -429,18 +430,9 @@ class BLERelay:
         if not self._ble_registry:
             return
 
-        content = params.get("content", {})
-        if isinstance(content, str):
-            try:
-                content = json.loads(content)
-            except (ValueError, TypeError):
-                content = {}
-
-        ble_mac = dig(content, "device", "mac", default="")
-
-        ble_dev = self._ble_registry.get_by_mac(ble_mac) if ble_mac else None
-        if not ble_dev:
-            log.debug("BLE response with no matching accessory (mac=%s)", ble_mac)
+        ble_dev, fragment, content = apply_relayed_content(
+            self._ble_registry, params.get("content", {}))
+        if ble_dev is None:
             return
 
         # A frame answering a cmd we wrote is the writer's proof it landed;
@@ -451,13 +443,7 @@ class BLERelay:
             if waiter is not None:
                 waiter.set()
 
-        parse = parser_for(ble_dev.ble_type)
-        fragment = parse(content) if parse is not None else {}
         if fragment:
-            for section, vals in fragment.items():
-                ble_dev.state.setdefault(section, {}).update(vals)
-            ble_dev.last_seen = time.time()
-            self._ble_registry.mark_dirty()
             log.info("Decoded %s (id=%d) from parent %d: %s",
                      ble_dev.ble_type.upper(), ble_dev.petkit_id,
                      device.petkit_id, json.dumps(fragment)[:120])
