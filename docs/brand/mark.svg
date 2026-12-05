@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512" role="img" aria-label="A paw print inside a house">
+  <path d="M128 22 L234 112 V212 a20 20 0 0 1 -20 20 H42 a20 20 0 0 1 -20 -20 V112 Z" fill="#03A9F4" stroke="#03A9F4" stroke-width="8" stroke-linejoin="round"/>
+  <g fill="#fff" transform="translate(130 143) rotate(40) scale(0.9) translate(-128 -144)">
+    <!-- main pad -->
+    <path d="M128 136 C108 136 84 160 84 180 C84 198 98 206 112 206 C120 206 124 202 128 202 C132 202 136 206 144 206 C158 206 172 198 172 180 C172 160 148 136 128 136 Z"/>
+    <!-- toes -->
+    <ellipse cx="80" cy="130" rx="12" ry="17" transform="rotate(-22 80 130)"/>
+    <ellipse cx="108" cy="102" rx="13" ry="19" transform="rotate(-8 108 102)"/>
+    <ellipse cx="148" cy="102" rx="13" ry="19" transform="rotate(8 148 102)"/>
+    <ellipse cx="176" cy="130" rx="12" ry="17" transform="rotate(22 176 130)"/>
+  </g>
+</svg>
