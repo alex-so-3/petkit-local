@@ -37,7 +37,7 @@ alex-so-3/petkit-local). It is not a list of tested versions.
 | Product | Codename | Link | Hardware status | Firmware seen | Locality | Known issues and notes |
 |---|---|---|---|---|---|---|
 | Pura X | T3 | Wi-Fi | supported-untested | 1.491 (upstream) | unclassified | HTTPS API on 443, flat MQTT credentials and derived broker DNS reported (upstream #35) |
-| Pura Max | T4 | Wi-Fi | confirmed | 1.652 (owner) | unclassified | Works only while keeping the device's real productKey (upstream #44); MQTT session and signup-loop reports (upstream #33, #34); event 19 is inferred as "deodorizing started" and deodorizing `result 6` is the normal outcome; `litter.percent` and `usedTimes` read 0 (likely until the litter is calibrated); K3 telemetry still under investigation |
+| Pura Max | T4 | Wi-Fi | confirmed | 1.652 (owner) | unclassified | Works only while keeping the device's real productKey (upstream #44); MQTT session and signup-loop reports (upstream #33, #34); event 19 is inferred as "deodorizing started" and deodorizing `result 6` is the normal outcome; `litter.percent` read 0 with an almost-empty box (plausible), while `usedTimes` stayed 0 across 55 visits (unexplained); K3 telemetry still under investigation |
 | Purobot Max Pro 2 | T5 | Wi-Fi | confirmed | — | unclassified | Zero litter and visit counters reported (upstream #58) |
 | Purobot Ultra | T6 | Wi-Fi | confirmed | — | unclassified | The firmware may take longer to fall back to MQTT 3.1.1 (upstream PR #41, not ported) |
 | Purobot Crystal Duo | T7 | Wi-Fi | protocol-verified | — | unclassified | — |
@@ -46,11 +46,11 @@ alex-so-3/petkit-local). It is not a list of tested versions.
 
 | Product | Codename | Link | Hardware status | Firmware seen | Locality | Known issues and notes |
 |---|---|---|---|---|---|---|
-| Fresh Element Gemini | D4S | Wi-Fi | confirmed | 1.198 (owner) | unclassified | `result 4` seen twice with hopper 1 empty (`food1=0`); no hopper-2-empty case yet; one `err_code 8` on a dual hopper; re-runs `dev_serverinfo`/`dev_signup` about every 163 s; keep the device-facing MQTT TLS listener enabled |
+| Fresh Element Gemini | D4S | Wi-Fi | confirmed | 1.198 (owner) | unclassified | `result 4` seen twice with hopper 1 empty (`food1=0`); no hopper-2-empty case yet; one `err_code 8` on a dual hopper; HTTP only (never on the broker, per the owner), re-runs `dev_serverinfo`/`dev_signup` about every 163 s with `err=-2319` on every heartbeat; keep the device-facing MQTT TLS listener enabled |
 | YumShare Dual-Hopper | D4SH | Wi-Fi | confirmed | 813, 876, 916 (upstream) | unclassified | fw 916 patcher and heartbeat reports (upstream #62); custom sound upload (#61); BusyBox `httpd` hang in patchers (#56) |
 | YumShare Dual-Hopper 2 | D4SH | Wi-Fi | supported-untested | — | unclassified | Same codename as the Dual-Hopper |
 | YumShare Solo / Solo 2 | D4H | Wi-Fi | supported-untested | 813, 867 (upstream) | unclassified | Scheduled meals use a single `a` amount (ported in 2.8.0, hardware-tested upstream on a D4H2); `main.flv` crashes the camera server on fw 813 (upstream #38) |
-| Fresh Element Solo | D4 | Wi-Fi | confirmed | 1.255 (owner) | unclassified | Runs fully local; PetKit's cloud answers `704` because it was never added to an account. Feeds delivered (`real_amount` 10); `result 4` seen with `food: 0`. A scheduled midnight meal did not run, and whether its schedule wants `a` or `a1`/`a2` is unconfirmed. Re-runs `dev_serverinfo`/`dev_signup` about every 147 s. Provisioning discovery failure fixed in this fork (upstream #3) |
+| Fresh Element Solo | D4 | Wi-Fi | confirmed | 1.255 (owner) | unclassified | Runs fully local; PetKit's cloud answers `704` because it was never added to an account. Feeds delivered (`real_amount` 10); `result 4` seen with `food: 0`. A scheduled midnight meal did not run, and whether its schedule wants `a` or `a1`/`a2` is unconfirmed. HTTP only (never on the broker, per the owner); re-runs `dev_serverinfo`/`dev_signup` about every 147 s. Provisioning discovery failure fixed in this fork (upstream #3) |
 | Feeder D3 | D3 | Wi-Fi | supported-untested | — | unclassified | — |
 | Feeder / Feeder Mini | feeder, feedermini | Wi-Fi (no Bluetooth radio) | supported-untested | — | unclassified | Cannot be provisioned from the Provision tab; its signup carries no id or serial |
 
