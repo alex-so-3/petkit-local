@@ -23,9 +23,11 @@ log = logging.getLogger(__name__)
 #: The ESP32 models whose stock firmware expects a flat credential block (no
 #: ``ali`` wrapper).  A live D4S provisioned only after receiving that shape;
 #: T3/T4 also re-run signup and credential discovery when given the wrapper.
-#: Keep this an explicit evidence-led list: the ESP32 feeders are not covered
-#: by that observation and retain their captured wrapped response.
-FLAT_CREDENTIAL_TYPES = frozenset({"d4s", "t3", "t4"})
+#: A proxy capture (2026-12-05) shows PetKit's own cloud answering a D4 with
+#: the flat block too, so `d4` is included; the answer used to be wrapped,
+#: which a D4 may not be able to read. Keep this an explicit evidence-led
+#: list: other ESP32 models keep the wrapped response until observed.
+FLAT_CREDENTIAL_TYPES = frozenset({"d4", "d4s", "t3", "t4"})
 
 
 def self_mqtt_host(config: dict) -> str:

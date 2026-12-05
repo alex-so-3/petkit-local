@@ -18,6 +18,9 @@
   extra event type; entity keys and ids are unchanged.
 - Fresh Element Solo (D4, firmware 1.255) is listed as confirmed working locally. A scheduled midnight meal did
   not run and its amount key is unconfirmed; see TODO.md.
+- A D4 now receives its MQTT credentials as the flat block PetKit's own cloud sends it, instead of the
+  `ali`-wrapped one. This may let a D4 reach the local broker; it is untested on hardware. A D4 that
+  works over HTTP keeps doing so if it ignores the change.
 
 ## 2.10.0
 

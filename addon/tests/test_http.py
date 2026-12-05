@@ -524,6 +524,21 @@ async def test_d4s_iot_device_info_returns_flat_esp32_credentials():
         await client.close()
 
 
+async def test_d4_iot_device_info_returns_flat_esp32_credentials():
+    """PetKit's cloud answers a D4 with the flat block (2026-12-05 capture)."""
+    reg = DeviceRegistry()
+    client = await _client(reg)
+    try:
+        await client.post("/6/d4/dev_signup", headers=HDR)
+        for ep in ("dev_iot_device_info", "dev_only_iot_device_info"):
+            r = await client.post(f"/6/d4/{ep}", headers=HDR)
+            result = (await r.json())["result"]
+            assert "ali" not in result
+            assert result["productKey"] and result["deviceSecret"]
+    finally:
+        await client.close()
+
+
 async def test_iot_device_info_keeps_d4sh_credentials_ali_wrapped():
     reg = DeviceRegistry()
     client = await _client(reg)
