@@ -26,6 +26,7 @@ from petkit_local.http.handlers.upload_file_info import wait_for_pending as wait
 from petkit_local.media.retention import RetentionSweeper
 from petkit_local.media.stitch import EpisodeStitcher
 from petkit_local.mqtt.broker import ensure_self_signed, start_broker
+from petkit_local.web.auth import MIN_TOKEN_LENGTH, PanelAuth, auth_mode
 from petkit_local.web.panel import create_panel_app
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -53,6 +54,20 @@ def _spawn(app_instance: web.Application, name: str,
     task = asyncio.create_task(coro, name=name)
     app_instance[BACKGROUND_TASKS].append(task)
     return task
+
+
+def _panel_auth(config, supervised: bool):
+    """Build the panel's authentication, or None when it is off (the default)."""
+    if auth_mode(config.panel_auth) == "off":
+        return None
+    auth = PanelAuth(config.panel_token, supervised=bool(supervised))
+    if not auth.usable:
+        # Fail closed for the panel only; the device API, bucket and broker keep serving.
+        log.error("Panel authentication is on but no valid token is configured (at least %d "
+                  "characters). The panel will answer 503 until it is.", MIN_TOKEN_LENGTH)
+    else:
+        log.info("Panel authentication: token%s", " (Ingress trusted)" if supervised else "")
+    return auth
 
 
 async def _stop_tasks(tasks: list[asyncio.Task[Any]]) -> None:
@@ -151,7 +166,8 @@ async def start_background(services: Services, app_instance: web.Application) ->
     panel = create_panel_app(registry, ble_registry, hub, panel_config,
                              mqtt_bridge, live_config=app_config,
                              event_store=event_store, retention_config=retention_config,
-                             pet_registry=pet_registry, ha_publisher=ha_publisher)
+                             pet_registry=pet_registry, ha_publisher=ha_publisher,
+                             auth=_panel_auth(config, bool(services.ha_addon and os.environ.get("SUPERVISOR_TOKEN"))))
     # The panel asks the sidecar for each device's RTSP URL. Set here rather
     # than passed to `create_panel_app`, so every test that builds a panel
     # does not have to know about a camera sidecar it never uses — but

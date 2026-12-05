@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.13.0
+
+- **Optional panel sign-in.** New add-on options `panel_auth` (`off` by default) and `panel_token`. With
+  `panel_auth: token` the web panel and its API need the token: a browser signs in once and keeps a 7-day
+  session, scripts send `Authorization: Bearer <token>`, and the Home Assistant sidebar needs nothing extra
+  because Ingress is trusted. Wrong tries are throttled, writes from a browser carry a CSRF header, and the
+  token is never logged or returned. Nothing changes unless you turn it on, the device API, bucket and
+  broker are unaffected, and it cannot be switched on or off from the panel. Standalone: `--panel-auth token`
+  with `LOCALPAW_PANEL_TOKEN` in the environment. See DOCS.md, "Panel sign-in".
+
 ## 2.12.0
 
 - A Bluetooth accessory relayed through a device that talks HTTP is now read. A CTW3 bound to an ESP32

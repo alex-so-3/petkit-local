@@ -18,7 +18,7 @@ enough to be worth stating plainly.
 |---|---|
 | Device API (host `80`) | The firmware has no credential to offer beyond an `X-Device` header it also computes itself. Anything on the LAN can talk to it. |
 | Media bucket (host `9000`) | It stands in for Aliyun OSS, whose credentials this app issues to the device. Object keys are containment-checked, so an upload cannot escape the media root — but anyone on the LAN can upload. |
-| Web panel (container `8099`) | Home Assistant Ingress authenticates its users. **Expose the panel directly and the whole API — device settings, commands, pet records, history and patchers — is available with no login.** Standalone deployments must protect access to that port on their network. |
+| Web panel (container `8099`) | Home Assistant Ingress authenticates its users. **Expose the panel directly and the whole API — device settings, commands, pet records, history and patchers — is available with no login.** Standalone deployments must protect access to that port on their network, or turn on the optional token sign-in (`panel_auth: token`, off by default; see `DOCS.md`). |
 
 Web Bluetooth provisioning needs a secure context. Serving the panel a second
 time over HTTPS with a self-signed certificate would have given it one, and was
@@ -70,7 +70,7 @@ LocalPaw's proposed authenticated management API and future manufacturer onboard
 not security controls implemented by the current panel. See the [master specification](docs/LOCALPAW_MASTER_SPEC.md).
 
 The working review behind this page, with its findings per area and what was and was not checked, is
-[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md); the proposed optional panel authentication is
+[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md); the optional panel authentication is
 [ADR-0011](docs/adr/0011-optional-panel-authentication.md).
 
 ### Supported versions

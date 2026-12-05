@@ -83,6 +83,7 @@ from petkit_local.web.api.sounds import (
 )
 from petkit_local.web.api.talk import api_talk
 from petkit_local.web.api.timeline import api_event_detail, api_timeline
+from petkit_local.web.auth import PanelAuth, handle_health, make_login_handler, make_middleware
 from petkit_local.web.appkeys import (
     BACKGROUND_TASKS, BLE_REGISTRY, BRIDGE, CFG, EVENT_STORE, HA_PUBLISHER, HUB,
     LIVE_CONFIG, PET_REGISTRY, REGISTRY, RETENTION_CONFIG,
@@ -148,7 +149,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
                      event_store: EventStore | None = None,
                      retention_config: RetentionConfig | None = None,
                      pet_registry: PetRegistry | None = None,
-                     ha_publisher: HAPublisher | None = None) -> web.Application:
+                     ha_publisher: HAPublisher | None = None,
+                     auth: PanelAuth | None = None) -> web.Application:
     """Build the panel application, wiring every collaborator into `app[...]`.
 
     Everything after `panel_config` is optional so tests (and a degraded
@@ -160,6 +162,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
             `media_root`, `capture_dir`, `data_dir`, `settings_path`, ...).
         live_config: The SAME dict the device-facing HTTP handlers read, so a
             settings change from the panel takes effect with no restart.
+        auth: Optional token authentication (ADR-0011). None means the panel is
+            open, exactly as before; it is never switched on or off from the panel.
     """
     # A pet's reference face photo is uploaded as a raw body, and a phone
     # camera produces 2-8 MB of JPEG. aiohttp's default cap is 1 MiB, which
@@ -167,7 +171,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     # failed to parse as JSON — so the button appeared to do nothing at all.
     # Same reasoning as http/bucket.py's cap, one size down: nothing the panel
     # accepts is media-sized.
-    app = web.Application(client_max_size=16 * 1024 * 1024)  # 16MB
+    app = web.Application(client_max_size=16 * 1024 * 1024,  # 16MB
+                          middlewares=[make_middleware(auth)] if auth else [])
     app[REGISTRY] = registry
     app[BLE_REGISTRY] = ble_registry
     app[HUB] = hub
@@ -201,6 +206,10 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/asset/{v}/js/{name}", handle_versioned_js)
     app.on_response_prepare.append(_no_heuristic_caching)
     app.router.add_get("/api/info", api_info)
+    # Always present, never gated: a probe for reverse proxies, and the sign-in call.
+    app.router.add_get("/api/health", handle_health)
+    if auth is not None:
+        app.router.add_post("/api/login", make_login_handler(auth))
 
     # --- devices: list, detail, commands ---
     app.router.add_get("/api/devices", api_devices)

@@ -341,6 +341,11 @@ class Config:
     # no authentication. Provisioning now asks the operator for a real
     # certificate in front of this port instead.
     web_port: int = 8099
+    # Optional panel authentication (ADR-0011). Set from the add-on options, a CLI flag or the
+    # environment, and deliberately NOT in PANEL_LIVE_KEYS: whoever reaches an open panel must not
+    # be able to turn it off. "off" is the default and changes nothing.
+    panel_auth: str = "off"
+    panel_token: str = ""
 
     @property
     def capture_dir(self) -> str:
@@ -532,6 +537,8 @@ class Config:
         c.mqtt_strict_auth = _opt_bool(opts, "mqtt_strict_auth", c.mqtt_strict_auth)
         c.esp32_aliyun_mqtt_host = _opt_bool(
             opts, "esp32_aliyun_mqtt_host", c.esp32_aliyun_mqtt_host)
+        c.panel_auth = str(opts.get("panel_auth") or "off")
+        c.panel_token = str(opts.get("panel_token") or "")
 
         # `capture` and every `proxy_*` key are deliberately NOT read from the
         # options file: they are debugging switches you flip while watching a

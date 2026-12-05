@@ -14,7 +14,7 @@ with a stated reason), **ok** (checked, nothing found) or **not reviewed**.
 
 | # | Area | Status | Priority |
 |---|---|---|---|
-| 1 | Standalone administration authentication | gap | **high** |
+| 1 | Standalone administration authentication | optional token sign-in available (off by default) | **high** until enabled |
 | 2 | Home Assistant Ingress boundary | gap (untested) | medium |
 | 3 | MQTT authentication and authorisation | by design + gap | medium |
 | 4 | Device credential storage | ok, with a note | low |
@@ -161,8 +161,7 @@ bounds the age of what ships.
 
 ## Recommended work, in order
 
-1. **Optional token authentication for the panel**, off by default, with CSRF protection and a verified
-   Ingress mode: [ADR-0011](adr/0011-optional-panel-authentication.md), tracked as Phase 3 item 3.3.
+1. ~~Optional token authentication for the panel~~: **done in 2.13.0** ([ADR-0011](adr/0011-optional-panel-authentication.md)), off by default; areas 1, 9, 10 and 15 are mitigated for anyone who turns it on, and unchanged for anyone who does not.
 2. **Make the standalone compose default safer**: ship `127.0.0.1:8099:8099` as the active line and the
    LAN line as the commented option. A behaviour change for people who copy the template, so it is the
    owner's call (decision in ADR-0011).

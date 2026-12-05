@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalPaw: sign in</title>
+<link rel="stylesheet" href="static/styles.css">
+</head>
+<body>
+<main style="max-width:22rem;margin:4rem auto;padding:1rem">
+  <h1>LocalPaw</h1>
+  <p>Enter the panel token to continue.</p>
+  <form id="login" autocomplete="off">
+    <input id="token" type="password" autocomplete="current-password" aria-label="Panel token" required style="width:100%;margin-bottom:.5rem">
+    <button type="submit">Sign in</button>
+    <p id="msg" role="alert"></p>
+  </form>
+</main>
+<script src="static/js/login.js"></script>
+</body>
+</html>

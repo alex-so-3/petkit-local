@@ -1,6 +1,6 @@
 # ADR-0011: Optional panel authentication
 
-Status: **proposed** (2026-12-04). Implementation is Phase 3 item 3.3. Evidence: [SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
+Status: **accepted** (2026-12-05); implemented as Phase 3 item 3.3 (2.13.0). Evidence: [SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 ## Context
 
@@ -92,12 +92,20 @@ is **not** changed by this ADR (see open decisions).
 - Ingress mode: a request from the Supervisor address succeeds without the token; the same request from
   another address does not.
 
-## Open decisions for the owner
+## Decisions taken by the owner (2026-12-05)
 
-1. **Standalone compose default.** Ship `127.0.0.1:8099:8099` as the active line and the LAN mapping as
-   the commented option? It protects people who copy the template without reading it, and breaks anyone
-   who relied on the old default after refreshing their file.
-2. **Add-on mode with `panel_auth: off`.** Refuse callers other than the Supervisor? It closes the
-   cross-add-on exposure for everyone, but breaks the documented "map 8099 for debugging" use unless that
-   case requires the token.
-3. **Session lifetime** and whether a revoke-all-sessions control is wanted.
+1. **Standalone compose default: unchanged.** The LAN mapping stays the active line. People who want
+   it closed set `panel_auth: token` or edit the mapping themselves.
+2. **Add-on mode with `panel_auth: off`: do not refuse non-Supervisor callers.** Direct access to 8099
+   for debugging keeps working; the cross-add-on exposure closes only for those who enable the token.
+3. **Session lifetime: 7 days, no separate revoke-all.** Rotating the token changes the session signing
+   key and ends every session.
+
+## As built
+
+`web/auth.py`. `panel_auth` is `off` or `token` (any other value is treated as `token` and fails closed
+rather than silently opening the panel). The Supervisor is trusted only when the process runs as an add-on
+and `SUPERVISOR_TOKEN` is present. The CSRF check for cookie sessions is the `X-LocalPaw-CSRF: 1` header
+plus an `Origin` that matches the request host, and the WebSocket is checked the same way. A test
+enumerates the router and requires 401 on every route outside the sign-in page, its assets, `/api/login`
+and `/api/health`.

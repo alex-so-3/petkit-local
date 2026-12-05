@@ -181,6 +181,7 @@ async function cropSave() {
   try {
     const res = await fetch(BASE + 'api/pets/' + encodeURIComponent(petId) + '/faces', {
       method: 'POST',
+      headers: { 'X-LocalPaw-CSRF': '1' },
       body: blob,
     });
     // A 413 answers text/plain, so .json() rejects — surface it rather than

@@ -7,6 +7,7 @@ single service.
 from __future__ import annotations
 
 import argparse
+import os
 
 from petkit_local.config import Config
 
@@ -38,6 +39,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # as a plain container beside HA and configure it entirely from the command
     # line.
     parser.add_argument("--web-port", type=int, default=None, help="Web panel port (default 8099)")
+    parser.add_argument("--panel-auth", choices=("off", "token"), default=None,
+                        help="Require a token for the web panel (default off). The token comes "
+                             "from the LOCALPAW_PANEL_TOKEN environment variable, never a flag, "
+                             "so it stays out of the process list")
     parser.add_argument("--bucket-port", type=int, default=None, help="Media upload bucket port (default 9000)")
     parser.add_argument("--bucket-endpoint", default=None,
                         help="Media bucket base URL the device is told to use "
@@ -100,6 +105,8 @@ def build_config(args: argparse.Namespace) -> Config:
             config.bucket_endpoint = args.bucket_endpoint
         if args.debug:
             config.log_level = "DEBUG"
+        if args.panel_auth is not None:
+            config.panel_auth = args.panel_auth
 
         # Re-read the panel's overrides now that --data-dir has been applied.
         # `from_file` already read them, but from wherever `data_dir` pointed
@@ -112,4 +119,7 @@ def build_config(args: argparse.Namespace) -> Config:
     # add-on path already has an endpoint from the Supervisor, so this is a
     # no-op there.
     config.resolve_bucket_endpoint()
+    # The token never travels on a command line; the environment fills it when no option set it.
+    if not config.panel_token:
+        config.panel_token = os.environ.get("LOCALPAW_PANEL_TOKEN", "")
     return config

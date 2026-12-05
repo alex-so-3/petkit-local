@@ -46,6 +46,8 @@ PetKit device ──HTTP───► petkit-local ──MQTT discovery──► 
 | `mqtt_tls` | `true` | Add a TLS listener to the device-facing broker (self-signed, generated on first start). |
 | `mqtt_tls_port` | `443` | Port for that listener. Change this and the matching port mapping together if your device dials a different one. |
 | `mqtt_strict_auth` | `false` | Enforce the Aliyun HMAC signature. Off by default so a signature nuance cannot lock a device out. |
+| `panel_auth` | `off` | `token` makes the web panel and its API require a sign-in; `off` changes nothing. See *Panel sign-in* below. Not settable from the panel itself, on purpose. |
+| `panel_token` | *(empty)* | The token, at least 24 characters. With `panel_auth: token` and no valid token the panel answers 503 (the devices keep working). |
 | `esp32_aliyun_mqtt_host` | `false` | Tell ESP32 devices to reach the broker as `<productKey>.iot-as-mqtt.eu-central-1.aliyuncs.com` instead of the API host. This needs your DNS to resolve that name to this host and a trusted certificate that covers it; otherwise leave it disabled. Linux models are unaffected. |
 
 Fresh Element Gemini D4S firmware 1.198 was tested with the default
@@ -81,10 +83,25 @@ your devices is provisioned with what.
 Home Assistant's. Its plain listener is unmapped by default, so it cannot clash
 with the Mosquitto app.
 
-**The panel is unauthenticated on port 8099.** The sidebar entry goes through
+**The panel is unauthenticated on port 8099 unless you set `panel_auth: token`.** The sidebar entry goes through
 Ingress and is authenticated by Home Assistant; port 8099 is the same
 application without that check, which is why it is unmapped by default. Map it
 only if you want to `curl` the JSON API while debugging.
+
+### Panel sign-in
+
+Set `panel_auth: token` and a `panel_token` of at least 24 characters (use a password manager). Then:
+
+- the sidebar entry keeps working with no extra step: Home Assistant already signed you in, and requests that
+  arrive from its Ingress proxy are trusted;
+- anything else, including port 8099 if you mapped it, needs the token: a browser shows a sign-in page and keeps
+  a 7-day session; scripts send `Authorization: Bearer <token>`;
+- changing the token signs every browser out;
+- five wrong tries from one address block it for five minutes.
+
+The device API (80), the media bucket (9000) and the device broker are not affected, because devices cannot sign
+in. Outside the add-on, run with `--panel-auth token` and set `LOCALPAW_PANEL_TOKEN` in the environment (never on
+the command line).
 
 Web Bluetooth provisioning needs a secure context. This app deliberately does
 not manufacture one for you with a second, self-signed HTTPS port — that would

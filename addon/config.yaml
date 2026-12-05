@@ -1,6 +1,6 @@
 name: "LocalPaw"
 description: "Local cloud replacement for PetKit litter boxes, feeders, fountains and accessories"
-version: "2.12.0"
+version: "2.13.0"
 slug: "petkitlocal"
 url: "https://github.com/eduardoribeiro/petkit-home"
 # Pull a published image rather than building on the user's machine. One
@@ -87,6 +87,11 @@ options:
   # Advanced ESP32-only override.  Requires DNS and a TLS certificate trusted
   # by the device for the Aliyun-style name; normally leave this disabled.
   esp32_aliyun_mqtt_host: false
+  # Optional sign-in for the web panel. "off" (default) changes nothing. "token" requires
+  # panel_token (at least 24 characters) for every panel and API request, except those that come
+  # through Home Assistant's own sidebar (Ingress). Not settable from the panel, on purpose.
+  panel_auth: "off"
+  panel_token: ""
   # NOTE: proxy mode and payload capture are deliberately NOT options here.
   # Both are debugging switches you flip while watching a device, so they live
   # in the panel's Setup -> Settings and persist to
@@ -104,5 +109,7 @@ schema:
   mqtt_tls_port: port
   mqtt_strict_auth: bool
   esp32_aliyun_mqtt_host: bool
+  panel_auth: list(off|token)?
+  panel_token: password?
 startup: application
 boot: auto

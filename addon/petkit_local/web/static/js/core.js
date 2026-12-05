@@ -6,9 +6,19 @@ const BASE = location.pathname.endsWith('/') ? location.pathname : location.path
 const api = async (p, o) => {
   let r;
   try {
-    r = await fetch(BASE + 'api/' + p, o);
+    // The header is what a cookie-authenticated browser must add to a write (ADR-0011); it is
+    // harmless when panel authentication is off.
+    r = await fetch(BASE + 'api/' + p, {
+      ...o,
+      headers: { 'X-LocalPaw-CSRF': '1', ...((o && o.headers) || {}) },
+    });
   } catch (e) {
     return { error: e.message || 'network error' };
+  }
+  // The session ended (or was never there): reload, and the server answers with the sign-in page.
+  if (r.status === 401) {
+    location.reload();
+    return { error: 'sign in required' };
   }
   let body;
   try {
