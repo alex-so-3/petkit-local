@@ -59,7 +59,7 @@ alex-so-3/petkit-local). It is not a list of tested versions.
 | Product | Codename | Link | Hardware status | Firmware seen | Locality | Known issues and notes |
 |---|---|---|---|---|---|---|
 | EverSweet Ultra AI | W7H | Wi-Fi | confirmed | 456 (upstream) | unclassified | Water Change removed because `start_action: 5` crashes the device; Deep Clean needs boiling water |
-| EverSweet Max Cordless | CTW3 | BLE via parent | confirmed | — | unclassified | Relay writes wait for the link (2.8.0); a parent in range is required |
+| EverSweet Max Cordless | CTW3 | BLE via parent | confirmed | — | unclassified | Relay writes wait for the link (2.8.0); a parent in range is required; the parent must be on MQTT, so an HTTP-only ESP32 parent (D4, D4S, T4 today) cannot poll it |
 | EverSweet 3 Pro | W5 | BLE via parent | protocol-verified | — | unclassified | Field-verified upstream behind a D4SH relay; cross-checked against slespersen/PetkitW5BLEMQTT; whether a settings write wants 13 or 14 bytes is unresolved |
 | EverSweet | W4 | BLE via parent | protocol-verified | — | unclassified | Shares the W5 protocol |
 | EverSweet Solo 2 | CTW2 | BLE via parent | protocol-verified | — | unclassified | Shares the W5 protocol |
