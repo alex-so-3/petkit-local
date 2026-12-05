@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
 
 - Bluetooth fountains: adding one is now guided. **Import from PetKit** leads the accessory card, and when
   PetKit answers `704` (the device was never added to a PetKit account, as with a feeder you provisioned
