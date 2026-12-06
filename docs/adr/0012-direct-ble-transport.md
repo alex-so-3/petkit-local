@@ -22,6 +22,12 @@ an adapter on that host and is offered only where one exists; LocalPaw never req
 host with neither simply has no direct path. Several proxies may be configured, and the nearest
 one that can connect is used.
 
+**Principle: one place for every pet device.** LocalPaw exists so an owner can drop the cloud
+integrations and the companion add-ons (a PetKit cloud integration, localkit, a separate BLE
+integration beside petkit-local) and run everything from one local bridge. A Bluetooth accessory
+that still needs another integration beside LocalPaw is a gap in LocalPaw, not a setup to design
+around.
+
 **Built for everyone, graded by evidence.** LocalPaw's goal is cloud-free control of pet devices
 for any owner, not for the hardware the maintainer happens to have. A backend is therefore built
 and shipped even when the maintainer cannot test it: it is labelled `fixture-tested` (or
@@ -47,9 +53,9 @@ service `0xAAA0`, write `0xAAA2`, notify `0xAAA1`, facts from the MIT reference 
   is another transport value on the receipt, not a second command path.
 - No new unauthenticated mutating surface; settings changes follow ADR-0011.
 - Bluetooth is optional. No proxy and no adapter means the feature is simply absent.
-- The owner's CTW3 is currently also driven by the HA PetKit BLE integration through an ESPHome
-  proxy. That is another BLE client: `direct` must tolerate losing the link to it and must never
-  assume it is the only one. Never run two writers against one accessory without saying so.
+- Another BLE client (a phone app, another integration) may hold the accessory. `direct` must
+  tolerate failing to connect or losing the link, report it, and never assume it is the only
+  client. Whoever tests it should disconnect other controllers first.
 - It does not depend on why the ESP32 parents never reach our MQTT broker (open, see TODO).
 
 **Why.** The owner's D4, T4 and D4S speak HTTP only in practice, and a fountain behind an HTTP
