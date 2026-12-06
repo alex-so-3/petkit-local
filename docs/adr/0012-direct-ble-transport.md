@@ -16,6 +16,18 @@ default, so nothing changes for anyone who does not opt in. Two backends, built 
 Both sit behind one small interface (`connect`, `write`, `notify`, `disconnect`, `scan`) so the
 code above it does not know which one it is using. A fake backend backs the tests.
 
+**`aioesphomeapi` is the primary backend, `bleak` is optional.** A proxy needs no adapter on the
+LocalPaw host, so it works for every deployment (HAOS, HA Container, a NAS, a VM). `bleak` needs
+an adapter on that host and is offered only where one exists; LocalPaw never requires it, and a
+host with neither simply has no direct path. Several proxies may be configured, and the nearest
+one that can connect is used.
+
+**Built for everyone, graded by evidence.** LocalPaw's goal is cloud-free control of pet devices
+for any owner, not for the hardware the maintainer happens to have. A backend is therefore built
+and shipped even when the maintainer cannot test it: it is labelled `fixture-tested` (or
+`unverified`) in the panel, the docs and TODO until someone with the hardware confirms it, and the
+default stays `relay`. Missing test hardware is a reason to say so, not to leave a path out.
+
 **What is reused, what is new.** Reused unchanged: the frame builders and parsers in
 `devices/ble/` (`framing.py`, `ctw3.py`, `w5.py`), the registry, the entities and the command
 router. New: the transport interface, the two backends, a link session that holds one connection
@@ -35,6 +47,9 @@ service `0xAAA0`, write `0xAAA2`, notify `0xAAA1`, facts from the MIT reference 
   is another transport value on the receipt, not a second command path.
 - No new unauthenticated mutating surface; settings changes follow ADR-0011.
 - Bluetooth is optional. No proxy and no adapter means the feature is simply absent.
+- The owner's CTW3 is currently also driven by the HA PetKit BLE integration through an ESPHome
+  proxy. That is another BLE client: `direct` must tolerate losing the link to it and must never
+  assume it is the only one. Never run two writers against one accessory without saying so.
 - It does not depend on why the ESP32 parents never reach our MQTT broker (open, see TODO).
 
 **Why.** The owner's D4, T4 and D4S speak HTTP only in practice, and a fountain behind an HTTP
@@ -56,4 +71,4 @@ with the fake backend; the panel and API gain a read-only transport/link status 
 
 **Delivery order.** (1) this ADR; (2) the interface, the fake backend and the link session, with
 tests and no user-visible change; (3) the ESPHome proxy backend and the per-accessory setting,
-off by default; (4) the `bleak` backend; (5) hardware verification on the owner's CTW3.
+off by default; (4) the optional `bleak` backend; (5) hardware verification on the owner's CTW3 through their proxy, and community reports for the rest.
