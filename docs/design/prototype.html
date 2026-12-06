@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LocalPaw — UI prototype</title>
+<!--
+  DESIGN PROTOTYPE, not the application. Static, no network, invented data.
+  Open it in a browser. Theme: follows the system, or use the toggle. In Home Assistant the real
+  panel will read HA's theme variables first (--primary-color etc.), see DESIGN.md.
+-->
+<style>
+:root{
+  --accent:#03a9f4; --accent-ink:#006e9d; --accent-soft:#e1f3fc;
+  --bg:#f8fafc; --surface:#fff; --surface-2:#edf5f9; --ink:#172c3c; --muted:#566e7d; --line:#dbe7ed;
+  --ok:#2e7d32; --warn:#b26a00; --bad:#c62828; --unk:#78909c; --shadow:0 10px 40px #18394e14;
+}
+:root[data-theme=dark]{
+  --accent:#4fc3f7; --accent-ink:#7fd3fa; --accent-soft:#0f2f40;
+  --bg:#0e1a22; --surface:#15252f; --surface-2:#1b303d; --ink:#e6eef3; --muted:#9db3c1; --line:#2a4150;
+  --ok:#66bb6a; --warn:#ffb74d; --bad:#ef5350; --unk:#90a4ae; --shadow:0 10px 40px #0006;
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --accent:#4fc3f7; --accent-ink:#7fd3fa; --accent-soft:#0f2f40;
+  --bg:#0e1a22; --surface:#15252f; --surface-2:#1b303d; --ink:#e6eef3; --muted:#9db3c1; --line:#2a4150;
+  --ok:#66bb6a; --warn:#ffb74d; --bad:#ef5350; --unk:#90a4ae; --shadow:0 10px 40px #0006;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+em{font-family:Georgia,serif;font-weight:400}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:24px;padding:14px 28px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:5}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.04em;display:flex;align-items:center;gap:8px}
+.brand b{font-weight:400}
+nav{display:flex;gap:4px;margin-left:12px}
+nav button{border:0;background:none;padding:8px 14px;border-radius:8px;color:var(--muted);font-weight:650}
+nav button[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink)}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 14px;font-weight:650}
+.btn.primary{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
+:root[data-theme=dark] .btn.primary{color:#06202e}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.primary{color:#06202e}}
+.btn.ghost{border-color:transparent;background:none}
+main{max-width:1240px;margin:0 auto;padding:28px}
+h1{font-size:30px;letter-spacing:-.04em;margin:0 0 4px;font-weight:650}
+.sub{color:var(--muted);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.art{height:130px;background:var(--surface-2);display:grid;place-items:center;position:relative}
+.art svg{width:76px;height:76px;stroke:var(--accent-ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.badge{position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px 10px 3px 8px;font-size:12px;font-weight:650}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--unk)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.gear{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.gear svg{width:18px;height:18px;stroke:var(--muted);fill:none;stroke-width:1.8}
+.body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.name{font-weight:700;font-size:16px}.model{color:var(--muted);font-size:12px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:var(--surface-2);border-radius:8px;padding:8px 10px}
+.fact small{display:block;color:var(--muted);font-size:11px}.fact b{font-size:15px}
+.actions{display:flex;gap:8px;margin-top:auto}.actions .btn{flex:1;padding:8px}
+.via{color:var(--muted);font-size:12px}
+.add{border:2px dashed var(--line);background:none;box-shadow:none;align-items:center;justify-content:center;min-height:300px;color:var(--muted);gap:8px;display:flex;flex-direction:column;border-radius:12px}
+.add:hover{border-color:var(--accent);color:var(--accent-ink)}
+.add .plus{font-size:34px;line-height:1}
+dialog{border:0;border-radius:14px;padding:0;background:var(--surface);color:var(--ink);box-shadow:0 20px 80px #0008;width:min(640px,94vw)}
+dialog::backdrop{background:#0a141a99}
+.dh{padding:20px 24px 4px}.dh h2{margin:0;font-size:22px;letter-spacing:-.03em}
+.dh p{color:var(--muted);margin:6px 0 0}
+.opts{padding:16px 24px 24px;display:grid;gap:10px}
+.opt{display:flex;gap:14px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px}
+.opt:hover{border-color:var(--accent);background:var(--accent-soft)}
+.opt .ic{width:40px;height:40px;border-radius:10px;background:var(--accent-soft);display:grid;place-items:center;font-size:20px;flex:none}
+.opt b{display:block}.opt span.d{color:var(--muted);font-size:12px}
+.tag{margin-left:auto;font-size:11px;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--muted);white-space:nowrap}
+aside.drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);transform:translateX(105%);transition:transform .25s;z-index:10;display:flex;flex-direction:column}
+aside.drawer.open{transform:none}
+.dr-h{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+.tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:12px 12px;color:var(--muted);font-weight:650;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--accent-ink);border-color:var(--accent-ink)}
+.pane{padding:20px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row small{color:var(--muted);display:block}
+.tog{width:42px;height:24px;border-radius:99px;background:var(--line);border:0;position:relative;flex:none}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}
+.tog[aria-pressed=true]{background:var(--accent-ink)}.tog[aria-pressed=true]::after{left:21px}
+.warnbox{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:8px;padding:10px 12px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:16px}
+.seg button{border:0;background:none;padding:7px 16px;font-weight:650;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+.tl{display:grid;gap:0}.tl .e{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tl time{width:64px;color:var(--muted);font-size:12px;flex:none}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted)}
+.set{display:grid;grid-template-columns:200px 1fr;gap:28px}
+.set nav{flex-direction:column;margin:0}.set nav button{text-align:left}
+[hidden]{display:none!important}
+.scrim{position:fixed;inset:0;background:#0a141a66;z-index:9}
+@media(max-width:760px){header{flex-wrap:wrap;padding:12px 16px}main{padding:16px}.set{grid-template-columns:1fr}.set nav{flex-direction:row;overflow:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent-ink)" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><circle cx="12" cy="11" r="1.1"/><path d="M9 17c.8-1.6 5.2-1.6 6 0"/></svg><span>Local<b>Paw</b></span></div>
+  <nav id="mainnav" aria-label="Main">
+    <button data-page="devices" aria-current="page">Devices</button>
+    <button data-page="activity">Activity</button>
+    <button data-page="settings">Settings</button>
+  </nav>
+  <span class="sp"></span>
+  <button class="btn ghost" id="theme" aria-label="Toggle dark mode">◐ Theme</button>
+  <button class="btn primary" data-open="addDlg">+ Add device</button>
+</header>
+
+<main>
+<!-- DEVICES -->
+<section id="page-devices">
+  <h1>Your <em>pets'</em> home</h1>
+  <p class="sub">4 devices · 3 online · all data stays on your network</p>
+  <div class="grid" id="cards"></div>
+</section>
+
+<!-- ACTIVITY -->
+<section id="page-activity" hidden>
+  <h1>Activity</h1>
+  <p class="sub">What happened, across every device.</p>
+  <div class="seg" role="group" aria-label="View"><button aria-pressed="true" data-view="tl">Timeline</button><button aria-pressed="false" data-view="log">Logs</button></div>
+  <div class="card" style="padding:6px 18px">
+    <div id="view-tl" class="tl">
+      <div class="e"><time>09:02</time><div><b>Breakfast dispensed</b> · D4S<br><span class="mono">2 portions · confirmed by the device</span></div></div>
+      <div class="e"><time>08:41</time><div><b>Cat visited the litter box</b> · T4<br><span class="mono">38 s · cleaned automatically</span></div></div>
+      <div class="e"><time>07:15</time><div><b>Water filter at 97%</b> · CTW3 (via D4)<br><span class="mono">reported over Bluetooth, 2 h ago</span></div></div>
+      <div class="e"><time>06:00</time><div><b>Scheduled feed</b> · D4<br><span class="mono">1 portion · waiting for the next heartbeat</span></div></div>
+    </div>
+    <div id="view-log" hidden class="mono" style="padding:10px 0;line-height:1.9">
+      09:02:11 INFO  d4s heartbeat ok<br>09:02:10 INFO  feed receipt: confirmed<br>08:41:55 INFO  t4 event 6 clean_over<br>07:15:02 INFO  ble relay a4c1…2b9e → ctw3 reading applied<br>
+      <span style="color:var(--warn)">06:00:03 WARN  d4 command queued (not on MQTT), delivered at next heartbeat</span>
+    </div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="page-settings" hidden>
+  <h1>Settings</h1>
+  <p class="sub">Everything about LocalPaw itself. Device settings live on each device.</p>
+  <div class="set">
+    <nav aria-label="Settings sections">
+      <button aria-current="page">General</button><button>Network &amp; ports</button><button>Home Assistant</button>
+      <button>Security</button><button>History &amp; retention</button><button>Bluetooth</button><button>Diagnostics</button><button>About</button>
+    </nav>
+    <div class="card" style="padding:6px 20px">
+      <div class="row"><div><b>Appearance</b><small>Follow Home Assistant or the system</small></div><span>Auto</span></div>
+      <div class="row"><div><b>Panel sign-in</b><small>Require a token to open this panel</small></div><button class="tog" aria-pressed="false" aria-label="Panel sign-in"></button></div>
+      <div class="row"><div><b>Publish to Home Assistant</b><small>MQTT discovery</small></div><button class="tog" aria-pressed="true" aria-label="Publish to Home Assistant"></button></div>
+      <div class="row"><div><b>Capture traffic</b><small>Records raw device traffic, including secrets. Off unless you are debugging.</small></div><button class="tog" aria-pressed="false" aria-label="Capture traffic"></button></div>
+      <div class="row"><div><b>Diagnostics</b><small>Logs and captures moved here from their own tabs</small></div><button class="btn">Open</button></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ADD DEVICE -->
+<dialog id="addDlg" aria-labelledby="addT">
+  <div class="dh"><h2 id="addT">Add a device</h2><p>Pick how this device will reach LocalPaw.</p></div>
+  <div class="opts">
+    <button class="opt"><span class="ic">📶</span><span><b>Set up a PetKit device over Bluetooth</b><span class="d">Send Wi-Fi details to a new feeder, litter box or fountain from this browser.</span></span><span class="tag">Chrome / Edge</span></button>
+    <button class="opt"><span class="ic">🔁</span><span><b>Add through another device (relay)</b><span class="d">A fountain or purifier that talks Bluetooth, through a feeder or litter box you already have.</span></span></button>
+    <button class="opt"><span class="ic">📡</span><span><b>Add through a Bluetooth proxy</b><span class="d">An ESPHome Bluetooth proxy near the device. No PetKit device needed.</span></span><span class="tag">Coming</span></button>
+    <button class="opt"><span class="ic">🛜</span><span><b>Add a Wi-Fi device</b><span class="d">Other brands that join your Wi-Fi, such as Petlibro.</span></span><span class="tag">Planned</span></button>
+  </div>
+  <div style="padding:0 24px 20px;text-align:right"><button class="btn" data-close="addDlg">Close</button></div>
+</dialog>
+
+<!-- DEVICE DRAWER -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Device details" aria-hidden="true">
+  <div class="dr-h"><div style="flex:1"><div class="name" id="dName"></div><div class="model" id="dModel"></div></div><button class="btn" id="dClose">Close</button></div>
+  <div class="tabs" role="tablist" id="dTabs">
+    <button role="tab" aria-selected="true" data-t="overview">Overview</button><button role="tab" aria-selected="false" data-t="settings">Settings</button>
+    <button role="tab" aria-selected="false" data-t="adv">Advanced</button><button role="tab" aria-selected="false" data-t="tl">Timeline</button>
+  </div>
+  <div class="pane" id="dPane"></div>
+</aside>
+
+<script>
+const ICON={
+ litter:'<svg viewBox="0 0 64 64"><rect x="10" y="8" width="44" height="48" rx="10"/><circle cx="32" cy="34" r="12"/><path d="M20 16h24"/></svg>',
+ feeder:'<svg viewBox="0 0 64 64"><path d="M18 8h28l4 18H14z"/><rect x="14" y="26" width="36" height="28" rx="6"/><path d="M24 44h16"/></svg>',
+ fountain:'<svg viewBox="0 0 64 64"><path d="M32 8c8 12 14 18 14 26a14 14 0 0 1-28 0c0-8 6-14 14-26z"/><path d="M24 36a8 8 0 0 0 8 8"/></svg>'};
+const DEVICES=[
+ {n:'Litter box',m:'PetKit T4 · with K3',i:'litter',s:'ok',st:'Online',via:'Local',f:[['Last visit','08:41'],['Litter','82%']],a:['Clean now','Dump']},
+ {n:'Kitchen feeder',m:'PetKit D4S',i:'feeder',s:'ok',st:'Online',via:'Local',f:[['Today','4 portions'],['Hopper','OK']],a:['Feed','Schedule']},
+ {n:'Hallway feeder',m:'PetKit Fresh Element Solo (D4)',i:'feeder',s:'warn',st:'Delayed',via:'Local · commands wait ~10 s',f:[['Next meal','12:00'],['Hopper','OK']],a:['Feed','Schedule']},
+ {n:'Water fountain',m:'PetKit CTW3',i:'fountain',s:'warn',st:'Reading 2 h old',via:'Via Hallway feeder (Bluetooth)',f:[['Filter','97%'],['Battery','100%']],a:['Mode','Reset filter']}];
+const cards=document.getElementById('cards');
+DEVICES.forEach((d,ix)=>{
+ const c=document.createElement('article');c.className='card';
+ c.innerHTML=`<div class="art">${ICON[d.i]}<span class="badge"><i class="dot ${d.s}"></i>${d.st}</span>
+ <button class="gear" aria-label="Settings for ${d.n}" data-dev="${ix}"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+ <div class="body"><div><div class="name">${d.n}</div><div class="model">${d.m}</div></div>
+ <div class="facts">${d.f.map(f=>`<div class="fact"><small>${f[0]}</small><b>${f[1]}</b></div>`).join('')}</div>
+ <div class="via">${d.via}</div>
+ <div class="actions">${d.a.map((a,j)=>`<button class="btn${j?'':' primary'}">${a}</button>`).join('')}</div></div>`;
+ cards.append(c);});
+const add=document.createElement('button');add.className='add';add.dataset.open='addDlg';
+add.innerHTML='<span class="plus">+</span><b>Add a device</b><span class="model">Bluetooth setup, relay, proxy or Wi-Fi</span>';cards.append(add);
+
+const $=s=>document.querySelector(s);
+document.addEventListener('click',e=>{
+ const o=e.target.closest('[data-open]');if(o)document.getElementById(o.dataset.open).showModal();
+ const c=e.target.closest('[data-close]');if(c)document.getElementById(c.dataset.close).close();
+ const g=e.target.closest('[data-dev]');if(g)openDrawer(+g.dataset.dev);
+ const p=e.target.closest('#mainnav [data-page]');if(p){document.querySelectorAll('#mainnav button').forEach(b=>b.removeAttribute('aria-current'));p.setAttribute('aria-current','page');
+  ['devices','activity','settings'].forEach(k=>document.getElementById('page-'+k).hidden=k!==p.dataset.page);}
+ const v=e.target.closest('[data-view]');if(v){document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===v));
+  $('#view-tl').hidden=v.dataset.view!=='tl';$('#view-log').hidden=v.dataset.view!=='log';}
+ const t=e.target.closest('.tog');if(t)t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');
+});
+document.getElementById('addDlg').addEventListener('click',e=>{if(e.target.id==='addDlg')e.target.close()});
+let cur=0;
+function pane(t){const d=DEVICES[cur];const el=$('#dPane');
+ const r=(a,b,c)=>`<div class="row"><div>${a}<small>${b}</small></div>${c||''}</div>`;
+ if(t==='overview')el.innerHTML=r('<b>Connection</b>',d.via,`<span>${d.st}</span>`)+d.f.map(f=>r(f[0],'',`<b>${f[1]}</b>`)).join('')+r('<b>Last heard from</b>','Over HTTP heartbeat','<span>12 s ago</span>');
+ if(t==='settings')el.innerHTML=r('<b>Name</b>','Shown here and in Home Assistant','<button class="btn">Rename</button>')+r('<b>Child lock</b>','Disable the buttons on the device','<button class="tog" aria-pressed="false" aria-label="Child lock"></button>')+r('<b>Indicator light</b>','','<button class="tog" aria-pressed="true" aria-label="Indicator light"></button>')+r('<b>Schedule</b>','3 meals a day','<button class="btn">Edit</button>');
+ if(t==='adv')el.innerHTML='<div class="warnbox">Advanced options can stop a device from working. Nothing here is needed for everyday use.</div>'+r('<b>Transport</b>','How commands reach this device','<span>HTTP heartbeat</span>')+r('<b>Send raw command</b>','Publishes verbatim','<button class="btn">Open</button>')+r('<b>Patch device</b>','Rooted Linux models only','<button class="btn">Open</button>')+r('<b>Credentials &amp; IDs</b>','Hidden by default','<button class="btn">Reveal</button>')+r('<b>Remove device</b>','Forgets it here, not on the device','<button class="btn" style="color:var(--bad)">Remove</button>');
+ if(t==='tl')el.innerHTML='<div class="tl"><div class="e"><time>09:02</time><div><b>Command confirmed</b><br><span class="mono">feed · 2 portions</span></div></div><div class="e"><time>06:00</time><div><b>Scheduled feed</b><br><span class="mono">queued, delivered at next heartbeat</span></div></div></div>';}
+function openDrawer(i){cur=i;const d=DEVICES[i];$('#dName').textContent=d.n;$('#dModel').textContent=d.m;
+ document.querySelectorAll('#dTabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==='overview'));pane('overview');
+ $('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#scrim').hidden=false;}
+function closeDrawer(){$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');$('#scrim').hidden=true}
+$('#dClose').onclick=closeDrawer;$('#scrim').onclick=closeDrawer;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+$('#dTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#dTabs button').forEach(x=>x.setAttribute('aria-selected',x===b));pane(b.dataset.t)};
+$('#theme').onclick=()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=dark?'light':'dark'};
+</script>
+</body>
+</html>
