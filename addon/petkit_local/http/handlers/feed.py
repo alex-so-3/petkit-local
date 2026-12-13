@@ -40,6 +40,58 @@ _EMPTY_GROUP = {"re": "1,2,3,4,5,6,7", "it": [], "itemJsonString": "[]"}
 _ITEM_JSON = dict(separators=(",", ":"), sort_keys=True)
 
 
+#: Single-hopper feeders whose meal items carry one ``a`` instead of the
+#: D4SH's ``a1``/``a2`` pair. D4H: real cloud capture in issue #36. D4: real
+#: cloud capture through proxy mode, firmware 1.267, 2026-12-13. ``a`` is in
+#: the same raw unit as the model's manual-feed ``amount``: the firmware divides
+#: it by the ``factor`` the cloud hands it at signup (10), so ``a`` = portions
+#: x 10. The stored ``a1`` stays in portions, as the panel's editor shows it.
+SINGLE_AMOUNT_FEEDERS = frozenset({"d4", "d4h"})
+SINGLE_AMOUNT_SCALE = 10
+
+#: Most ``latest`` entries the real cloud sends a model. The D4 capture had four
+#: meals a day and FIVE entries: today's and tomorrow's occurrences in time
+#: order, cut off at five -- one meal appeared twice, a later one not at all.
+#: Serving a D4 seven or eight entries reboot-looped it every ~2 minutes.
+LATEST_LIMIT = {"d4": 5}
+
+
+def wire_meal(item: dict, device_type: str) -> dict:
+    """One meal (schedule item or ``latest`` entry) in the shape the model reads."""
+    if (device_type or "").lower() not in SINGLE_AMOUNT_FEEDERS:
+        return item
+    out = {k: v for k, v in item.items() if k not in ("a1", "a2")}
+    out["a"] = int(item.get("a1", 0) or 0) * SINGLE_AMOUNT_SCALE
+    return out
+
+
+def wire_feed(groups: list, latest: list, device_type: str, *,
+              item_json: bool) -> tuple[list, list]:
+    """Schedule groups and ``latest`` as this model expects them on the wire.
+
+    Stored schedules keep ``a1``/``a2`` for every model; only what is sent
+    differs. ``item_json`` rebuilds ``itemJsonString`` from the converted items
+    (``dev_feed_get`` carries it, the ``property.set`` push does not).
+    """
+    dtype = (device_type or "").lower()
+    limit = LATEST_LIMIT.get(dtype)
+    if limit is not None:
+        latest = sorted(latest, key=lambda x: x.get("t", 0))[:limit]
+    if dtype not in SINGLE_AMOUNT_FEEDERS:
+        return groups, latest
+    out_groups = []
+    for g in groups:
+        g2 = dict(g)
+        if "it" in g:
+            g2["it"] = [wire_meal(i, dtype) for i in g.get("it") or []]
+            if item_json:
+                g2["itemJsonString"] = json.dumps(g2["it"], **_ITEM_JSON)
+            else:
+                g2.pop("itemJsonString", None)
+        out_groups.append(g2)
+    return out_groups, [wire_meal(i, dtype) for i in latest]
+
+
 def _local_midnight(now: float, day_offset: int) -> float:
     """Local midnight ``day_offset`` days after the day containing ``now``.
 
@@ -175,16 +227,17 @@ async def handle_feed_get(request: web.Request) -> web.Response:
 
     now = time.time()
     latest = _build_latest(feed, now)
-    next_tick = _compute_next_tick(latest)
 
     for group in feed.get("schedule", []):
         if "it" in group:
             group["itemJsonString"] = json.dumps(group["it"], **_ITEM_JSON)
 
+    groups, latest = wire_feed(feed.get("schedule", [_EMPTY_GROUP]), latest,
+                               device.device_type, item_json=True)
     return web.json_response({
         "result": {
-            "schedule": feed.get("schedule", [_EMPTY_GROUP]),
-            "nextTick": next_tick,
+            "schedule": groups,
+            "nextTick": _compute_next_tick(latest),
             "latest": latest,
         }
     })

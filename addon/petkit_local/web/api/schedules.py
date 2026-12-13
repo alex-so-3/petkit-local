@@ -17,7 +17,7 @@ from aiohttp import web
 from petkit_local.devices import defaults
 from petkit_local.devices.base import encode_multi_range
 from petkit_local.ha.commands import PROPERTY_SET_SUFFIX, make_mqtt_property_set
-from petkit_local.http.handlers.feed import _build_latest, _compute_next_tick
+from petkit_local.http.handlers.feed import _build_latest, _compute_next_tick, wire_feed
 from petkit_local.utils.coerce import to_int
 from petkit_local.web.api._common import _deliver, _device_or_404, _json_body
 
@@ -242,6 +242,8 @@ async def api_save_schedule(request: web.Request) -> web.Response:
         wire_groups = []
         for g in feed.get("schedule", []):
             wire_groups.append({"re": g.get("re", ""), "it": g.get("it", [])})
+        wire_groups, latest = wire_feed(wire_groups, latest, d.device_type,
+                                        item_json=False)
         wire = {
             "schedule": wire_groups,
             "nextTick": _compute_next_tick(latest),
