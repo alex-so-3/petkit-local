@@ -42,6 +42,24 @@ if TYPE_CHECKING:  # `devices.ble` imports `devices.registry`, which imports `de
 log = logging.getLogger(__name__)
 
 
+#: The D4's signup `settings`, key for key as the real cloud sent them
+#: (firmware 1.267, captured 2026-12-13). `factor` is what the firmware divides
+#: a scheduled meal's `a` by -- without it scheduled meals never dispensed --
+#: and the block has to be complete: a reply missing `lightRange` and
+#: `feedSound` reboot-looped the feeder at signup every ~2 minutes.
+D4_SIGNUP_SETTINGS = {
+    "foodWarn": 0, "foodWarnRange": [480, 1200], "manualLock": 0,
+    "lightMode": 1, "lightRange": [0, 1440], "factor": 10, "feedSound": 0,
+}
+
+
+def d4_signup_settings(device: Device) -> dict[str, Any]:
+    """`D4_SIGNUP_SETTINGS` with any stored value of the same type applied."""
+    stored = device.config.get("settings") or {}
+    return {k: stored[k] if type(stored.get(k)) is type(v) else v
+            for k, v in D4_SIGNUP_SETTINGS.items()}
+
+
 def to_signup(device: Device) -> dict[str, Any]:
     """`dev_signup` — the identity and secret the device keeps from now on.
 
@@ -60,8 +78,12 @@ def to_signup(device: Device) -> dict[str, Any]:
     The remaining fields are additive, straight from that capture.
     """
     ts = int(device.created_at)
+    extra: dict[str, Any] = {}
+    if device.device_type.lower() == "d4":
+        extra["settings"] = d4_signup_settings(device)
     return {
         "result": {
+            **extra,
             "id": device.petkit_id,
             "signupAt": str(ts),
             "createdAt": ts,
@@ -177,6 +199,8 @@ def to_device_info(device: Device, ble_registry: BLERegistry | None = None) -> d
     """
     stored = device.config.get("settings", {})
     settings = {**default_settings(device), **stored}
+    if device.device_type.lower() == "d4":
+        settings.setdefault("factor", D4_SIGNUP_SETTINGS["factor"])
     result = {
         "id": device.petkit_id,
         "mac": device.mac,
