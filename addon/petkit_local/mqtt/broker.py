@@ -177,6 +177,30 @@ def ensure_self_signed(cert_path: str, key_path: str,
         return False
 
 
+def _install_device_friendly_tls(broker: Broker) -> None:
+    """Make this broker's TLS listeners accept the ciphers PetKit devices offer.
+
+    The original is looked up on the INSTANCE, which yields something callable
+    as `original(listener)` whatever amqtt declares: the plain function of a
+    `@staticmethod` (amqtt 0.12.1 and earlier) or a bound method (0.12.2 made
+    it an instance method). Reading it off the class instead and calling it
+    with only `listener` broke on 0.12.2 with "missing 1 required positional
+    argument: 'listener'", which took the whole broker down at startup.
+
+    The replacement is set on the instance as a plain function, so amqtt's
+    `self._create_ssl_context(listener)` calls it with `listener` alone.
+    """
+    original = broker._create_ssl_context
+
+    def _device_friendly_ssl_context(listener):
+        ctx = original(listener)
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        return ctx
+
+    broker._create_ssl_context = _device_friendly_ssl_context
+
+
 async def start_broker(
     port: int = 1883,
     registry: DeviceRegistry | None = None,
@@ -235,16 +259,7 @@ async def start_broker(
     # ECDHE, no DHE. Python 3.12's ssl.create_default_context() excludes plain
     # RSA (no forward secrecy), so the TLS handshake fails with no shared
     # cipher. We override _create_ssl_context to accept what the device sends.
-    _orig = Broker._create_ssl_context
-
-    @staticmethod
-    def _device_friendly_ssl_context(listener):
-        ctx = _orig(listener)
-        ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-        return ctx
-
-    broker._create_ssl_context = _device_friendly_ssl_context
+    _install_device_friendly_tls(broker)
 
     await broker.start()
 
