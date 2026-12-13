@@ -24,11 +24,14 @@ Everything below matches 21 real cloud responses captured from a D4SH on
 from __future__ import annotations
 
 import json
+import re
 import time
+from typing import Any
 
 from aiohttp import web
 
 from petkit_local.http.handlers._common import request_device
+from petkit_local.utils.const import DEVICE_TYPES_FEEDER, DEVICE_TYPES_FEEDER_DUAL
 
 #: What the cloud returns for ``nextTick`` when ``latest`` is empty — the
 #: constant 86340 (23h59m) in every such capture, never a computed value.
@@ -38,6 +41,60 @@ _EMPTY_GROUP = {"re": "1,2,3,4,5,6,7", "it": [], "itemJsonString": "[]"}
 #: ``itemJsonString`` serialization matching the cloud byte-for-byte: keys in
 #: alphabetical order (``a1``, ``a2``, ``id``, ``t``), no whitespace.
 _ITEM_JSON = dict(separators=(",", ":"), sort_keys=True)
+
+
+_DAILY = "1,2,3,4,5,6,7"
+
+
+def is_single_hopper_feeder(device_type: str) -> bool:
+    """A feeder with one hopper, i.e. any feeder but the dual-hopper models."""
+    t = (device_type or "").lower()
+    return t in DEVICE_TYPES_FEEDER and t not in DEVICE_TYPES_FEEDER_DUAL
+
+
+def compact_feed(feed: Any) -> str | None:
+    """A daily schedule as ``"05:00=1, 12:00=2"`` -- time ``=`` portions.
+
+    Home Assistant's MQTT text entity is capped at 255 characters and drops any
+    longer state, so the raw JSON stops showing (or saving) at about four meals.
+    This form fits dozens. ``"none"`` is an empty schedule. Returns None when the
+    schedule is not a single every-day group: that cannot be said in this form,
+    and the caller falls back to JSON.
+    """
+    groups = (feed.get("schedule") or []) if isinstance(feed, dict) else []
+    groups = [g for g in groups if g.get("it")]
+    if not groups:
+        return "none"
+    if len(groups) != 1 or sorted(str(groups[0].get("re", "")).split(",")) != _DAILY.split(","):
+        return None
+    return ", ".join(
+        f"{int(i.get('t', 0)) // 3600:02d}:{int(i.get('t', 0)) % 3600 // 60:02d}={int(i.get('a1', 0) or 0)}"
+        for i in sorted(groups[0]["it"], key=lambda i: i.get("t", 0)))
+
+
+def parse_compact_feed(text: str) -> dict | None:
+    """Inverse of `compact_feed`. A bare ``HH:MM`` is one portion; ``none``
+    clears every meal. None for anything malformed -- including an empty string,
+    so a blank save cannot wipe the schedule by accident."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    meals: dict[int, int] = {}
+    if text.lower() != "none":
+        for tok in re.split(r"[,;\s]+", text):
+            if not tok:
+                continue
+            m = re.fullmatch(r"(\d{1,2}):(\d{2})(?:=(\d{1,3}))?", tok)
+            if not m:
+                return None
+            h, mi = int(m.group(1)), int(m.group(2))
+            portions = int(m.group(3)) if m.group(3) else 1
+            if h > 23 or mi > 59 or not 1 <= portions <= 255:
+                return None
+            meals[h * 3600 + mi * 60] = portions
+    items = [{"id": f"n_{t}", "t": t, "a1": a, "a2": 0} for t, a in sorted(meals.items())]
+    return {"v": 2, "schedule": [{"re": _DAILY, "it": items,
+                                  "itemJsonString": json.dumps(items, **_ITEM_JSON)}]}
 
 
 def _local_midnight(now: float, day_offset: int) -> float:

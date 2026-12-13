@@ -30,6 +30,7 @@ from petkit_local.ha.discovery import EntityDef
 from petkit_local.utils.coerce import to_bool, to_float, to_int
 from petkit_local.utils.const import DEVICE_TYPES_FEEDER_DUAL, DEVICE_TYPES_FEEDER_NEXT_GEN
 from petkit_local.http.handlers.feed import _build_latest as _feed_latest
+from petkit_local.http.handlers.feed import is_single_hopper_feeder, parse_compact_feed
 from petkit_local.http.handlers.feed import _compute_next_tick as _feed_next_tick
 from petkit_local.utils.timeutil import local_day_start
 
@@ -547,11 +548,18 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         key = entity.value_path
         if not key:
             return None
-        try:
-            parsed = json.loads(payload)
-        except (json.JSONDecodeError, TypeError):
-            log.warning("text '%s' payload is not valid JSON - storing raw", entity.key)
-            parsed = payload
+        if (key == "feed_schedule" and is_single_hopper_feeder(device.device_type)
+                and not str(payload).lstrip().startswith("{")):
+            parsed = parse_compact_feed(payload)
+            if parsed is None:
+                raise Refused(f"not a feeding schedule: {payload!r} "
+                              "(expected e.g. 07:00=1, 18:30=2, or none)")
+        else:
+            try:
+                parsed = json.loads(payload)
+            except (json.JSONDecodeError, TypeError):
+                log.warning("text '%s' payload is not valid JSON - storing raw", entity.key)
+                parsed = payload
         device.config[key] = parsed
         log.info("Set config[%s] for device %d", key, device.petkit_id)
         if key == "feed_schedule" and isinstance(parsed, dict):

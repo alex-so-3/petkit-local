@@ -37,6 +37,19 @@ from petkit_local.ha.discovery import build_discovery_payload, discovery_topic
 from petkit_local.devices.state_parsers import apply_consumable_state
 from petkit_local.ha.commands import LOCAL_DEFAULTS
 from petkit_local.utils.jsonio import read_bytes
+from petkit_local.http.handlers.feed import compact_feed, is_single_hopper_feeder
+
+
+def _feed_schedule_text(device: Device) -> str:
+    """The feeding-schedule text entity's value. Compact for single-hopper
+    feeders (HA caps a text entity at 255 characters), raw JSON otherwise or
+    when the schedule cannot be said compactly."""
+    feed = device.config.get("feed_schedule", {})
+    if is_single_hopper_feeder(device.device_type):
+        compact = compact_feed(feed)
+        if compact is not None:
+            return compact
+    return json.dumps(feed)
 
 if TYPE_CHECKING:
     from petkit_local.devices.ble import BLEDevice, BLERegistry
@@ -549,7 +562,7 @@ class HAPublisher:
             "state": state,
             "settings": settings,
             "schedule": json.dumps(device.config.get("schedule", [])),
-            "feed_schedule": json.dumps(device.config.get("feed_schedule", {})),
+            "feed_schedule": _feed_schedule_text(device),
             "capabilities": {ct: (ct in enabled) for ct in Device.CAPABILITY_TYPES},
             "local": {**LOCAL_DEFAULTS, **(device.config.get("local") or {})},
         }
