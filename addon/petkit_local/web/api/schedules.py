@@ -237,6 +237,10 @@ async def api_save_schedule(request: web.Request) -> web.Response:
         d.config["feed_schedule"] = feed
         reg.save()
         _push_feed_get(d, hub, bridge, feed)
+        ha_publisher = request.app.get("ha_publisher")
+        if ha_publisher is not None:
+            # Keep Home Assistant's schedule entity in step with a panel save.
+            await ha_publisher.publish_state(d)
         now = time.time()
         latest = _build_latest(feed, now)
         wire_groups = []
