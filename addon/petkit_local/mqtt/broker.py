@@ -235,7 +235,14 @@ async def start_broker(
     # ECDHE, no DHE. Python 3.12's ssl.create_default_context() excludes plain
     # RSA (no forward secrecy), so the TLS handshake fails with no shared
     # cipher. We override _create_ssl_context to accept what the device sends.
-    _orig = Broker._create_ssl_context
+    #
+    # Capture the original from the INSTANCE, never from the class: amqtt has
+    # moved _create_ssl_context between a plain (self, listener) method and a
+    # @staticmethod(listener) across releases (0.11.0, 0.11.4, 0.12.2), and
+    # only an instance lookup resolves either shape to a callable that takes
+    # just the listener. A class capture hard-codes one shape and crashes the
+    # TLS listener — with it the whole app — on the other.
+    _orig = broker._create_ssl_context
 
     @staticmethod
     def _device_friendly_ssl_context(listener):
