@@ -74,6 +74,7 @@ globalThis.EventSource = class { constructor() {} addEventListener() {} close() 
 globalThis.WebSocket = class { constructor() {} addEventListener() {} send() {} close() {} };
 globalThis.requestAnimationFrame = noop;
 globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.MutationObserver = class { observe() {} disconnect() {} };
 globalThis.Intl = Intl;
 
 process.on('unhandledRejection', () => {});   // network calls we stubbed away

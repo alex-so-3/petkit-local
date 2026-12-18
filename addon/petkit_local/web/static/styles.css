@@ -1853,3 +1853,32 @@ button.help[aria-expanded='true'] {
 .cn input.dirty {
   border-color: var(--warn);
 }
+
+/* --- Live view (js/live.js) ------------------------------------------
+   The stage is black because a live video letterboxes: without the backdrop
+   the bars would render as the page background and look like a layout bug. */
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 2px 0 10px;
+}
+.live-note {
+  font-size: 0.92em;
+}
+.live-stage {
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.live-video {
+  display: block;
+  width: 100%;
+  max-height: 72vh;
+  object-fit: contain;
+  background: #000;
+}
+img.live-video {
+  height: auto;
+}
