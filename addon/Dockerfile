@@ -97,13 +97,18 @@ RUN set -eux; \
 # `wget` exists on Alpine as a busybox applet but NOT in python:*-slim, so the
 # Debian branch installs and purges it in the same layer, exactly as it already
 # does for the compiler above.
-ARG GO2RTC_VERSION=1.9.14
+# v1.11.0 (2026-12-16): the 1.10 bug-fix train plus more. The surfaces this
+# sidecar uses are unchanged in shape — the rendered config starts on both
+# versions and /api/streams returns the same JSON (verified by running the
+# 1.9.14 and 1.11.0 binaries against a petkit-shaped config). Checksums
+# recomputed from the v1.11.0 release assets.
+ARG GO2RTC_VERSION=1.11.0
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \
-        amd64) sha=32d616af226bd731678ffde328b94cfb94e30339bfefc469cfb76323144615a6 ;; \
-        arm64) sha=359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50 ;; \
-        arm)   sha=4d7e1639af5a2722a28e864468fd8099b3c1682565446c798bf9e3b38fde12e4 ;; \
+        amd64) sha=1929e3f41bbb9dae76e0180a25271f019c66e291aef316e225fd044fbb51686c ;; \
+        arm64) sha=876cb62cd9140e8bb21db02b4539d44aed5b565bc24996cb94f8b9e87ea035f0 ;; \
+        arm)   sha=f201654cb8ef20fbad5b7ab9b2c92255e985a91d1b9fc43ce49cd00cbfc180cc ;; \
         *) echo "no go2rtc build for TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     url="https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${TARGETARCH}"; \
