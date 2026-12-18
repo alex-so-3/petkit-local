@@ -790,6 +790,7 @@ function renderPanelBody(d) {
           'Live view comes from this app’s own go2rtc, which reads the device and republishes it as RTSP. It only pulls from the device while somebody is watching. Recordings arrive whether or not any of this is set up.',
         )}</h3>
     <p class="sub">Recorded clips and snapshots are in the <a data-action="goto-tab" data-tab="timeline">Timeline</a> and in Home Assistant's media browser.</p>
+    ${renderSection('live', d)}
     ${
       // The stream addresses live HERE and not on the Patchers tab: that card is
       // about applying and undoing a change to the firmware, and once it is
