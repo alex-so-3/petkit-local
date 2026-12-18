@@ -1,0 +1,104 @@
+# Standalone deployment — the same image and features as the Home Assistant
+# add-on, configured from the environment instead of the options screen.
+#
+# Every flag the standalone path needs also reads a PETKIT_* environment
+# variable as its default, so `command:` below is only the module invocation:
+# what the process does comes from `.env` (copy `.env.example`), and nothing
+# in this file needs editing per deployment.
+#
+#   cp .env.example .env && $EDITOR .env   # PETKIT_API_URL is the value you must set
+#   docker compose -f docker-compose.standalone.yml up -d
+#
+# Two shapes are shown: NAT (published ports, the default below) and macvlan
+# (the container gets its own LAN address). Pick one; they are alternatives,
+# not layers.
+
+services:
+  petkit-local:
+    # Published by .github/workflows/publish.yml, one multi-architecture
+    # package. To run your own checkout instead, comment the image line and
+    # uncomment build:
+    #
+    #   build: ./addon
+    image: ghcr.io/alex-so-3/petkit-local:latest
+    container_name: petkit-local
+    restart: unless-stopped
+
+    # The PETKIT_* variables in .env ARE the configuration: --api-url,
+    # --no-ha, --mqtt-tls and friends all default to their environment
+    # variables, so the command line stays this short.
+    env_file: .env
+
+    ports:
+      # Device HTTP API. Keep host 80: an ESP32 model provisioned with another
+      # port gets onto Wi-Fi and then fails at the server connection, and a
+      # DNS-redirected device dials 80 with nowhere to say otherwise. The
+      # container itself listens on 8080 (--port below).
+      - "80:8080"
+      # Device MQTT over TLS. Not a choice: 443 is where the firmware looks.
+      - "443:443"
+      # Media uploads — the device PUTs its photos and video here.
+      - "9000:9000"
+      # The web panel. IT HAS NO AUTHENTICATION, and it can control your
+      # devices: bound to loopback as below, reachable only from this machine
+      # (SSH tunnel or an authenticating proxy in front for remote access).
+      # "8099:8099" would open it to the whole network.
+      - "127.0.0.1:8099:8099"
+      # Camera RTSP from the bundled go2rtc: rtsp://<host>:8554/<device-id>.
+      # If you also run the go2rtc add-on or container, give this a different
+      # host port — 8554 is theirs.
+      - "8554:8554"
+
+    volumes:
+      # Device identities, settings, the event database and captures.
+      - ./data:/data
+      # Recordings and snapshots. Point this at a NAS share to browse them
+      # elsewhere, or leave it local.
+      - ./media:/media/petkit
+
+    command:
+      - python3
+      - -m
+      - petkit_local.main
+      - --data-dir=/data
+      - --port=8080
+
+# --- macvlan shape (alternative to the ports block above) -------------------
+#
+# The container gets its own address on the LAN instead of published ports.
+# Use it when the host already answers on 80/443, or when the device must
+# reach a stable address that no port mapping mediates — an address picked
+# OUTSIDE the DHCP pool, because it is burned into the device at
+# provisioning. Drop the `ports:` block and `--port=8080` from the service
+# (the container then listens on 80 directly), set PETKIT_API_URL to
+# http://<that address>/6/ — the trailing /6/ is part of the API path, not a
+# typo — and attach the service to a network like:
+#
+# networks:
+#   petkit_net:
+#     driver: macvlan
+#     driver_opts:
+#       parent: br0                 # the host's LAN interface
+#     ipam:
+#       config:
+#         - subnet: 192.168.1.0/24
+#           gateway: 192.168.1.1
+#
+# with `ipv4_address: 192.168.1.200` on the service side. Two caveats:
+# only ONE macvlan network can exist per subnet (a second one fails with
+# "Pool overlaps" — attach existing stacks to it as `external: true`), and
+# macvlan containers cannot reach the host by its LAN IP over that network
+# (kernel limitation — host services stay reachable via the bridge or the
+# host's own address as seen from the container's perspective).
+
+# --- DNS notes (both shapes) ------------------------------------------------
+#
+# Embedded devices resolve PetKit cloud domains through their own hardcoded
+# resolver and ignore the host's DNS. Point them at this server with overrides
+# on your router or DNS filter (AdGuard Home, Pi-hole, dnsmasq):
+#
+#   *.petkt.com  *.eu-petkt.com  *.us-petkt.com  *.petktasia.com
+#       -> <the address the devices are given>
+#
+# Without the overrides the device keeps dialling PetKit's cloud and never
+# reaches this container.

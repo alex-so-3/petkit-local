@@ -3,12 +3,45 @@
 Nothing here reads the network or touches disk beyond the config file — parsing
 and overriding only, so `main()` has a finished `Config` before it builds a
 single service.
+
+Flags the standalone path needs also read a PETKIT_* environment variable as
+their default, so a plain container can be configured without repeating them in
+`command:` — precedence is the argparse one: explicit flag > environment >
+built-in default. The add-on path is deliberately untouched: `--ha-addon` reads
+the Supervisor's options file, and none of these variables leak into it.
 """
 from __future__ import annotations
 
 import argparse
+import os
 
 from petkit_local.config import Config
+
+_TRUE_VALUES = ("1", "true", "yes", "on")
+
+
+def _env(name: str) -> str | None:
+    """An environment variable as a flag default, or None.
+
+    An empty value counts as unset: compose files routinely pass through
+    variables the operator left blank (`PETKIT_API_URL=` in a `.env` that was
+    copied but not filled in), and an empty string is the absence of a setting,
+    not one. Int flags pass the string on to argparse's own `type=`, which
+    converts it — and rejects garbage with a proper CLI error.
+    """
+    value = os.environ.get(name)
+    return value if value else None
+
+
+def _env_flag(name: str) -> bool:
+    """An environment variable as a `store_true` default.
+
+    A naive `os.environ.get` would make "0" and "false" truthy — every
+    non-empty string is — so the value is parsed instead. Anything outside the
+    true list reads as false, like the flag does when absent.
+    """
+    value = _env(name)
+    return value is not None and value.strip().lower() in _TRUE_VALUES
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -17,17 +50,23 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", default="config.json", help="Config file path")
     parser.add_argument("--port", type=int, default=None, help="HTTP port override")
     parser.add_argument("--mqtt-port", type=int, default=None, help="MQTT broker port")
-    parser.add_argument("--api-url", default=None, help="API URL the device sees")
+    parser.add_argument("--api-url", default=_env("PETKIT_API_URL"),
+                        help="API URL the device sees (env: PETKIT_API_URL)")
     parser.add_argument("--data-dir", default=None, help="Data directory for persistence")
-    parser.add_argument("--ha-mqtt-host", default=None, help="HA MQTT broker host")
-    parser.add_argument("--ha-mqtt-port", type=int, default=None, help="HA MQTT broker port")
-    parser.add_argument("--ha-mqtt-user", default=None)
-    parser.add_argument("--ha-mqtt-pass", default=None)
-    parser.add_argument("--no-ha", action="store_true", help="Disable HA MQTT publishing")
+    parser.add_argument("--ha-mqtt-host", default=_env("PETKIT_HA_MQTT_HOST"),
+                        help="HA MQTT broker host (env: PETKIT_HA_MQTT_HOST)")
+    parser.add_argument("--ha-mqtt-port", type=int, default=_env("PETKIT_HA_MQTT_PORT"),
+                        help="HA MQTT broker port (env: PETKIT_HA_MQTT_PORT)")
+    parser.add_argument("--ha-mqtt-user", default=_env("PETKIT_HA_MQTT_USER"))
+    parser.add_argument("--ha-mqtt-pass", default=_env("PETKIT_HA_MQTT_PASS"))
+    parser.add_argument("--no-ha", action="store_true", default=_env_flag("PETKIT_NO_HA"),
+                        help="Disable HA MQTT publishing (env: PETKIT_NO_HA)")
     parser.add_argument("--no-mqtt", action="store_true", help="Disable embedded MQTT broker")
     parser.add_argument("--offline-timeout", type=int, default=None, help="Seconds without contact before a device is marked offline")
-    parser.add_argument("--mqtt-tls", action="store_true", help="Enable device-facing MQTT TLS listener")
-    parser.add_argument("--mqtt-tls-port", type=int, default=None, help="MQTT TLS listener port (default 443)")
+    parser.add_argument("--mqtt-tls", action="store_true", default=_env_flag("PETKIT_MQTT_TLS"),
+                        help="Enable device-facing MQTT TLS listener (env: PETKIT_MQTT_TLS)")
+    parser.add_argument("--mqtt-tls-port", type=int, default=_env("PETKIT_MQTT_TLS_PORT"),
+                        help="MQTT TLS listener port (env: PETKIT_MQTT_TLS_PORT, default 443)")
     parser.add_argument("--mqtt-cert", default=None, help="TLS cert path (self-signed generated if missing)")
     parser.add_argument("--mqtt-key", default=None, help="TLS key path")
     parser.add_argument("--mqtt-strict-auth", action="store_true", help="Enforce Aliyun HMAC sign (default accept-all)")
@@ -39,16 +78,23 @@ def _build_parser() -> argparse.ArgumentParser:
     # line.
     parser.add_argument("--web-port", type=int, default=None, help="Web panel port (default 8099)")
     parser.add_argument("--bucket-port", type=int, default=None, help="Media upload bucket port (default 9000)")
-    parser.add_argument("--bucket-endpoint", default=None,
+    parser.add_argument("--bucket-endpoint", default=_env("PETKIT_BUCKET_ENDPOINT"),
                         help="Media bucket base URL the device is told to use "
-                             "(default: https://<api-url host>:<bucket-port>)")
-    parser.add_argument("--debug", action="store_true", help="Enable debug logging")
+                             "(env: PETKIT_BUCKET_ENDPOINT; "
+                             "default: https://<api-url host>:<bucket-port>)")
+    parser.add_argument("--debug", action="store_true", default=_env_flag("PETKIT_DEBUG"),
+                        help="Enable debug logging (env: PETKIT_DEBUG)")
     parser.add_argument("--ha-addon", action="store_true", help="Self-configure from /data/options.json + Supervisor (HA add-on mode)")
     return parser
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse the command line (the process's own arguments by default)."""
+    """Parse the command line (the process's own arguments by default).
+
+    Flags default to their PETKIT_* environment variables (see `_env`), so
+    precedence is explicit flag > environment > built-in default. The values
+    only reach a `Config` on the standalone path; `--ha-addon` ignores them.
+    """
     return _build_parser().parse_args(argv)
 
 
