@@ -245,7 +245,12 @@ def build_discovery_payload(
         # the bridge fires {"event_type": ...} when the device reports an event.
         payload["state_topic"] = f"petkit-local/{device_id}/event/{entity.unique_id_suffix}"
         payload["event_types"] = entity.options
-        payload["value_template"] = "{{ value_json.event_type }}"
+        # No value_template. For an MQTT `event`, HA requires the template to
+        # render a whole JSON object carrying `event_type`; rendering just the
+        # name (`{{ value_json.event_type }}` -> "pet_in") made HA reject EVERY
+        # event with "No valid JSON event payload". The published payload is
+        # already that JSON object, so it is used as is.
+        payload.pop("value_template", None)
 
     elif entity.component == "image":
         # Raw (non-base64) image bytes retained on `image_topic` — no

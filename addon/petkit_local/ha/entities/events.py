@@ -7,32 +7,37 @@ event_type onto one of the entities below and fires it non-retained, so an HA
 restart does not replay a visit that happened yesterday.
 
 `options` is the list of event_types HA will accept: an event_type fired but
-not listed here is rejected by HA, so the two must be kept in step. The device
+not listed here is rejected by HA. It is therefore DERIVED from
+`events/codes.py::MQTT_EVENT_TOPICS` (by kind and device family) rather than
+listed by hand: the hand-written lists had fallen behind the table and HA was
+dropping real events such as a T5's `spray_over`. The device
 event_type strings themselves are not capture-confirmed — see
 `events/normalize.py`'s header for what is.
 
 `ha/categories.py` decides which of these lists a given device type gets.
 """
+from petkit_local.events.codes import (
+    FEEDER, FOUNTAIN_NEXT_GEN, KIND_CLEANING, KIND_DRINKING, KIND_ERROR,
+    KIND_FEEDING, KIND_TOILET, LITTER, mqtt_event_names,
+)
 from petkit_local.ha.discovery import EntityDef
 
 LITTER_EVENTS = [
     EntityDef(component="event", key="toilet_event", name="Toilet Event",
               icon="mdi:cat",
-              options=["pet_in", "pet_out"]),
+              options=mqtt_event_names(KIND_TOILET, LITTER)),
     EntityDef(component="event", key="cleaning_event", name="Cleaning Event",
               icon="mdi:broom",
-              options=["work_start", "work_continue", "work_suspend",
-                       "clean_over", "dump_over", "reset_over"]),
+              options=mqtt_event_names(KIND_CLEANING, LITTER)),
     EntityDef(component="event", key="error_event", name="Error Event",
               icon="mdi:alert",
-              options=["error_start", "error_over"]),
+              options=mqtt_event_names(KIND_ERROR, LITTER)),
 ]
 
 FEEDER_EVENTS = [
     EntityDef(component="event", key="feeding_event", name="Feeding Event",
               icon="mdi:food",
-              options=["feed_start", "feed_stop", "feed_over",
-                       "eat_start", "eat_over"]),
+              options=mqtt_event_names(KIND_FEEDING, FEEDER)),
 ]
 
 #: The W7H's events. No other fountain publishes any: the Bluetooth EverSweets
@@ -47,11 +52,11 @@ FEEDER_EVENTS = [
 FOUNTAIN_W7H_EVENTS = [
     EntityDef(component="event", key="cleaning_event", name="Work Event",
               icon="mdi:water-sync",
-              options=["work_start", "add_water_over"]),
+              options=mqtt_event_names(KIND_CLEANING, FOUNTAIN_NEXT_GEN)),
     EntityDef(component="event", key="drinking_event", name="Drinking Event",
               icon="mdi:cup-water",
-              options=["drink_start", "drink_over"]),
+              options=mqtt_event_names(KIND_DRINKING, FOUNTAIN_NEXT_GEN)),
     EntityDef(component="event", key="error_event", name="Error Event",
               icon="mdi:alert",
-              options=["error_start", "error_over"]),
+              options=mqtt_event_names(KIND_ERROR, FOUNTAIN_NEXT_GEN)),
 ]

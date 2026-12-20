@@ -1320,3 +1320,16 @@ def codes_for(device_type: str | None) -> dict[str, EventCode]:
     table = {**MQTT_EVENT_TOPICS, **HTTP_CODES_BY_CATEGORY.get(category, {})}
     return {key: code for key, code in table.items()
             if codename in code.families}
+
+
+def mqtt_event_names(kind: str, families: frozenset[str]) -> list[str]:
+    """MQTT event names of one `kind` that any device in `families` emits.
+
+    This is the `options` list of the HA `event` entity for that kind (see
+    `ha/entities/events.py`). HA rejects an `event_type` not listed there, so
+    deriving it from this table rather than restating it by hand is what keeps
+    a newly catalogued code (e.g. `spray_over`) from being dropped in HA.
+    Sorted so the discovery payload is stable across restarts.
+    """
+    return sorted(name for name, code in MQTT_EVENT_TOPICS.items()
+                  if code.kind == kind and code.families & families)

@@ -66,6 +66,25 @@ def device_is_stale(device: Device, now: float, timeout: int) -> bool:
     return (now - last_seen) > timeout
 
 
+def _feed_schedule_text(feed: Any) -> str:
+    """The feeder schedule as the HA `text` entity shows it: compact.
+
+    HA caps a text entity at 255 characters and, past that, drops the state to
+    "unknown" and logs a warning on EVERY state publish. The stored schedule
+    carries each group twice -- `it` and its `itemJsonString` serialisation,
+    which `http/handlers/feed.py` rebuilds from `it` on every serve anyway --
+    plus bookkeeping (`v`, `deferred`) nobody edits from HA. Only `re`/`it` are
+    shown, without whitespace: three daily meals went from 394 characters to
+    under 200. `ha/commands.py` merges a save back over the stored dict, so
+    what is not shown here is kept, not erased.
+    """
+    if not isinstance(feed, dict):
+        return json.dumps(feed, separators=(",", ":"))
+    groups = [{"re": g.get("re", ""), "it": g.get("it", [])}
+              for g in feed.get("schedule") or [] if isinstance(g, dict)]
+    return json.dumps({"schedule": groups}, separators=(",", ":"))
+
+
 class HAPublisher:
     """Publishes devices to Home Assistant over MQTT and applies HA's commands.
 
@@ -333,9 +352,10 @@ class HAPublisher:
         if not self._client or not self._connected:
             return
         topic = f"petkit-local/{device.petkit_id}/event/{entity_suffix}"
-        doc = {"event_type": event_type}
-        if attrs:
-            doc.update(attrs)
+        # `event_type` is written LAST so an attribute that happens to share
+        # the key cannot replace the type HA dispatches on.
+        doc = dict(attrs or {})
+        doc["event_type"] = event_type
         await self._emit(topic, json.dumps(doc), retain=False)
 
     async def publish_media_ready(self, device: Device, media: dict | None) -> None:
@@ -549,7 +569,7 @@ class HAPublisher:
             "state": state,
             "settings": settings,
             "schedule": json.dumps(device.config.get("schedule", [])),
-            "feed_schedule": json.dumps(device.config.get("feed_schedule", {})),
+            "feed_schedule": _feed_schedule_text(device.config.get("feed_schedule", {})),
             "capabilities": {ct: (ct in enabled) for ct in Device.CAPABILITY_TYPES},
             "local": {**LOCAL_DEFAULTS, **(device.config.get("local") or {})},
         }
