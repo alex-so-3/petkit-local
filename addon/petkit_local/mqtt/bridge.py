@@ -513,7 +513,16 @@ class MQTTBridge:
         # Fire the matching HA event entity (momentary).
         entity_suffix = entity_for_event(event_type, device.device_type)
         if entity_suffix and self._ha_publisher:
-            await self._ha_publisher.publish_event(device, entity_suffix, event_type, params)
+            # `content` (already decoded above), never the raw `params`: those
+            # carry the transport envelope -- `XDevice`, the signed request
+            # credential, and the full `state` blob -- which every other path
+            # strips before anything is shown, and which would otherwise land
+            # in the HA event's attributes and in the recorder.
+            attrs = dict(content) if isinstance(content, dict) else {}
+            for key in ("event_id", "timestamp"):
+                if params.get(key) is not None:
+                    attrs[key] = params[key]
+            await self._ha_publisher.publish_event(device, entity_suffix, event_type, attrs)
 
         if self._ha_publisher:
             await self._ha_publisher.publish_state(device)

@@ -552,6 +552,12 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
         except (json.JSONDecodeError, TypeError):
             log.warning("text '%s' payload is not valid JSON - storing raw", entity.key)
             parsed = payload
+        existing = device.config.get(key)
+        if key == "feed_schedule" and isinstance(parsed, dict) and isinstance(existing, dict):
+            # HA shows a compact view (see publisher._feed_schedule_text):
+            # merge the edit over what is stored so `deferred` (skipped
+            # meals) and anything else not shown survive a save from HA.
+            parsed = {**existing, **parsed}
         device.config[key] = parsed
         log.info("Set config[%s] for device %d", key, device.petkit_id)
         if key == "feed_schedule" and isinstance(parsed, dict):
