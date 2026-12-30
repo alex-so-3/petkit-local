@@ -160,11 +160,26 @@ def default_settings(device: Device) -> dict[str, Any]:
             })
         return base
     if device.is_water_fountain:
-        return {
+        base = {
             "manualLock": 0, "lightMode": 0, "disturbMode": 0,
             "addWaterSwitch": 0, "petDetection": 0, "heaterSwitch": 0,
             "fountainMode": 0, "fountainTime": 12, "sleepTime": 12,
+            # The W7H gates logUpload on its OWN firmware setting
+            # `logSwitch` (property.set wire name `logSwitch`, handler
+            # `log_upload`, in FOUNTAIN_W7H_SET_FIELDS). The panel toggle
+            # never writes it, and a raw property.set does not persist
+            # across boots (tried 2026-12-02: no poll, no upload). The
+            # camera-litter and feeder-camera branches above seed it; this
+            # one never did, so the fountain's boot `dev_device_info`
+            # reply never carried it, the device never polls
+            # `dev_upload_log_token`, and devRun.log never lands — the
+            # missing piece for diagnosing the tserver that kills every
+            # stream endpoint after 20-60 s. Seed it here like the other
+            # camera families: the official app's toggle writes the same
+            # field.
+            "logSwitch": 1,
         }
+        return base
     if device.is_purifier:
         return {
             "lightMode": 0, "manualLock": 0, "sound": 0,
