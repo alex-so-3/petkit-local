@@ -1,5 +1,65 @@
 # Changelog
 
+## 2.1.1 — 2026-12-30
+
+The first release from the maintained fork. Upstream has gone quiet, so this
+repository is now the official source: every install instruction, repository
+manifest and image reference points here, and the README's fork notice says so
+plainly. The rest is mostly fountains — a W5 that ACKed every write and applied
+none, a D4SH that burned UTC into its video watermarks after every reboot, and
+a W7H whose camera stream died with the device about every minute. The device
+fixes were field-verified on live hardware.
+
+- **W5 cmd 220 was `[mode, 0]`; the firmware reads `[power, mode]`.** The old
+  builder wrote the mode into the power byte and left the mode byte zero, so
+  every write no-oped — power 2 invalid, mode 0 undefined — and the device
+  ACKed and changed nothing. Field-verified on an EverSweet 3 Pro behind a D4SH
+  relay: corrected writes switch the pump between continuous flow and the smart
+  cycle within one cycle. A powered-on status mode byte of 0 now decodes as
+  smart, which is what a live W5 reports mid cycle.
+- **W5 cmd 221 carried a fourteenth byte no source ever sends.** The official
+  app's block ends at `noDisturbingEndTime`; the fountain ACKs any well-framed
+  frame, so the over-long block was ACKed and ignored. Non-lock writes are now
+  byte-identical to the app's; only a child-lock write appends the fourteenth
+  byte — unproven, but the only chance it has.
+- **BLE writes no longer race the relay link, and no longer go unconfirmed.**
+  A frame published the same second as the connect was forwarded into nothing —
+  the parent acks regardless — so writes wait for the parent's `relay_over`
+  (matched per accessory, up to 20 s) and resend until the accessory answers on
+  the cmd they wrote. Field-verified on a W5 and a CTW3.
+- **BLE state no longer echoes what the device never confirmed.** The fountain
+  ACKs any well-framed cmd 220 with `01` regardless of effect, so the echoed
+  value was a claim the device never made — and the next status read walked it
+  back, flickering the Mode select on every poll. State now carries only what
+  the accessory reported; a successful write asks for a confirmation read
+  immediately, and the panel holds the chosen value as pending until the device
+  agrees or refuses it.
+- **The D4SH stops burning UTC after a reboot.** It re-reads its timezone from
+  the `dev_state_report` reply at boot, and a missing field parses as 0.00 —
+  stomping the correct offset `dev_device_info` delivered milliseconds earlier.
+  After any reboot the box burned UTC wall time into video watermarks and fired
+  scheduled meals hours late (observed live 2026-12-02). The reply now carries
+  the device's own offset, following its locale name and tracking DST — and the
+  `dev_syncTime` sibling renders the instant at that offset, because the
+  firmware reads the `+0000` suffix, not the number.
+- **The W7H camera patcher now carries its own watchdog feeder.** The W7H
+  watchdog culls tserver — the bind-mounted camera server — about every 60 s
+  because it never resets its `config_shm` liveness counter. The generated boot
+  wrapper pokes that counter every 10 s, on models where the offset is verified,
+  so a re-applied camera patch no longer drops the feeder.
+- **A failed stream probe is retried in 45 s, not held for ten minutes.** A
+  no-stream verdict is a hypothesis — device mid-reboot, a blip, a probe that
+  lost the race for the single tserver slot — not a fact. Caching it for the
+  success TTL turned a one-second blip into a ten-minute camera outage.
+- **The W7H uploads `devRun.log` now.** The fountain branch of the seeded
+  defaults never carried `logSwitch`, so the boot reply never told the device
+  to poll its upload token. Every other camera device seeds it; the official
+  app's toggle writes the same field.
+- **Tank-state sensors carry owner-confirmed labels** — `wtState` 1/2 and
+  `cwtState` 0/3, confirmed on the live W7H by its owner watching the physical
+  tanks on 2026-12-02 — and Tray Full drops the `device_class` that fought with
+  full tray being the wanted state.
+
 ## 2.1.0 — 2026-08-12
 
 The YumShare Dual-Hopper (D4SH) camera feeder is now confirmed working, and most
