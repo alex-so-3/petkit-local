@@ -191,6 +191,50 @@ def test_wrapper_camera_never_uses_a_shell_placeholder():
     assert "fake_daemon" not in w
 
 
+def test_wrapper_camera_feeder_on_a_verified_model():
+    """The W7H gets the watchdog keep-alive feeder along with the camera patch:
+    its firmware watchdog culls tserver (bind-mounted as agora) every ~60s
+    unless the agora liveness counter in config_shm is poked."""
+    d = Device(device_type="w7h", petkit_id=1, serial_number="SN")
+    w = generate_app_init_wrapper({"camera"}, d)
+    assert "mount --bind /app/bin/tserver /app/bin/agora" in w
+    assert "config_shm" in w
+    assert "seek=12468" in w
+    # A background loop, so it must be launched before the stock init that
+    # starts agora — the same ordering rule the bind-mounts follow.
+    lines = w.split("\n")
+    feeder_idx = next(i for i, l in enumerate(lines) if "seek=12468" in l)
+    stock_idx = next(i for i, l in enumerate(lines)
+                     if l.strip().startswith(". /app/script/app_init.sh"))
+    assert feeder_idx < stock_idx
+
+
+def test_wrapper_camera_feeder_absent_on_an_unverified_model():
+    """The feeder pokes a model-specific config_shm offset, so it is gated to
+    verified models only — four zero bytes at the wrong offset on another model
+    could corrupt its shared memory."""
+    d = Device(device_type="d4sh", petkit_id=2, serial_number="SN")
+    w = generate_app_init_wrapper({"camera"}, d)
+    assert "mount --bind /app/bin/tserver /app/bin/agora" in w
+    assert "config_shm" not in w
+
+
+def test_wrapper_camera_feeder_absent_without_a_device():
+    """No device context (as the unit tests pass) means no feeder — better to
+    omit it than to guess the model."""
+    w = generate_app_init_wrapper({"camera"})
+    assert "mount --bind /app/bin/tserver /app/bin/agora" in w
+    assert "config_shm" not in w
+
+
+def test_wrapper_feeder_requires_the_camera_patcher():
+    """The feeder only makes sense alongside the camera bind-mount it keeps
+    alive; other patchers on a W7H must not drag it in."""
+    d = Device(device_type="w7h", petkit_id=1, serial_number="SN")
+    w = generate_app_init_wrapper({"mqtt"}, d)
+    assert "config_shm" not in w
+
+
 def test_wrapper_talk_only():
     """Talk is a pre-init block (like ssh), not a bind-mount: it starts an nc
     listener before stock init so the port is up from boot. The listener runs

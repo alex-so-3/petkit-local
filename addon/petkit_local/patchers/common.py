@@ -510,6 +510,48 @@ BIND_MOUNT_TEMPLATES = {
     # ssh: no bind-mount needed (dropbear is not replacing a stock binary)
 }
 
+#: Camera watchdog keep-alive feeder, appended to the wrapper right after the
+#: camera bind-mount. The W7H firmware watchdog keeps per-process liveness
+#: counters in /dev/shm/config_shm and culls 'agora' — which is tserver, via
+#: the bind-mount above — every ~60s, because tserver never resets its own
+#: counter (it was built as a local streamer, not a firmware citizen). This
+#: loop pokes the agora counter slot (offset 0x30b4 = 12468 decimal) every 10s
+#: so the watchdog sees it alive; verified end-to-end on W7H fw456 (the agora
+#: pid held across two full cull cycles that previously killed it every minute).
+#:
+#: The offset is specific to the W7H fw456 config_shm layout, so this is gated
+#: to CAMERA_FEEDER_DEVICE_TYPES instead of applied to every camera device —
+#: four zero bytes at the wrong offset on another model could corrupt its
+#: shared memory. The `[ -e config_shm ]` guard skips models with no such
+#: segment at all, but layout can differ even among Axera models, so the
+#: allowlist is the real safety.
+CAMERA_FEEDER_BLOCK = (
+    "# Camera watchdog keep-alive: reset agora's liveness counter in config_shm\n"
+    "# so the firmware watchdog does not cull tserver (bind-mounted as agora).\n"
+    "# Offset 12468 (0x30b4) is the W7H fw456 counter slot; guarded on the shm\n"
+    "# segment existing. See vault: 'PetKit Fountain Stream Stall'.\n"
+    "( while :; do [ -e /dev/shm/config_shm ] && "
+    "dd if=/dev/zero of=/dev/shm/config_shm bs=1 seek=12468 count=4 "
+    "conv=notrunc 2>/dev/null; sleep 10; done ) &\n"
+)
+
+#: Device types the camera feeder is verified for. Extend only after confirming
+#: the config_shm counter offset on that model — the offset is not universal.
+CAMERA_FEEDER_DEVICE_TYPES = frozenset({"w7h"})
+
+
+def _camera_feeder_applies(device: Device | None) -> bool:
+    """Whether this device gets the camera watchdog keep-alive feeder.
+
+    Gated on the verified-model allowlist: the feeder pokes a config_shm
+    counter at a model-specific offset, and four zero bytes at the wrong
+    offset is worse than no feeder at all. A `device` of None (the wrapper
+    generated without a device context, as the unit tests do) gets no feeder —
+    better to omit it than to guess.
+    """
+    return (device is not None
+            and (device.device_type or "").lower() in CAMERA_FEEDER_DEVICE_TYPES)
+
 #: Two-way talk (intercom) audio sink. The panel's `/api/devices/{id}/talk`
 #: WebSocket transcodes the browser mic to 16 kHz mono ADTS-AAC and streams it
 #: to this TCP port on the device; the sink script below feeds it to the
@@ -588,6 +630,11 @@ def generate_app_init_wrapper(active_patchers: set[str],
     for pid in ("mqtt", "cloud", "cacert", "camera"):
         if pid in active_patchers and pid in BIND_MOUNT_TEMPLATES:
             lines.append(BIND_MOUNT_TEMPLATES[pid].format(store=store))
+    # The camera feeder is a background loop rather than a bind-mount, and only
+    # the verified models need (or can safely receive) it — see
+    # CAMERA_FEEDER_DEVICE_TYPES.
+    if "camera" in active_patchers and _camera_feeder_applies(device):
+        lines.append(CAMERA_FEEDER_BLOCK)
     lines.append(WRAPPER_FOOTER)
     return "".join(lines)
 
