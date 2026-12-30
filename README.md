@@ -6,6 +6,12 @@ machine. Your device connects to it the same way it connected to them and behave
 that what it records now stays with you. It works with the internet unplugged, and Home Assistant is
 supported but not required.
 
+> **Fork notice.** This is a maintained fork of
+> [alex-so-3/petkit-local](https://github.com/alex-so-3/petkit-local). Upstream is no longer
+> actively maintained, so this repository (`ly2xing/petkit-local`) is the official source for
+> installs and updates, and carries device fixes that never landed upstream. The original design
+> and code are alex-so-3's — all credit to them.
+
 <details>
 <summary><b>📸 Screenshots</b></summary>
 
@@ -173,7 +179,7 @@ talk you out of it.
 **Settings → Apps → Install app → ⋮ → Repositories**, add:
 
 ```
-https://github.com/alex-so-3/petkit-local
+https://github.com/ly2xing/petkit-local
 ```
 
 > Recent Home Assistant releases renamed **Add-ons** to **Apps** in the interface. If your menu still

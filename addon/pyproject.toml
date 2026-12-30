@@ -31,7 +31,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/alex-so-3/petkit-local"
+Homepage = "https://github.com/ly2xing/petkit-local"
 
 [project.scripts]
 petkit-local = "petkit_local.main:main"
