@@ -73,6 +73,17 @@ SUPERVISE_INTERVAL_SECONDS = 30.0
 #: How long a probe result is trusted. Long on purpose — see `probe_stream`.
 PROBE_TTL_SECONDS = 600.0
 
+#: How long a FAILED probe is trusted. Deliberately short, and asymmetric with
+#: the TTL above: "no stream right now" is exactly the verdict most likely to
+#: be stale — a device mid-reboot, a stream server that blipped, a probe that
+#: lost the race for tserver's single connection slot. Holding a failure for
+#: the full 600s turns a one-second blip into a ten-minute camera outage
+#: (measured on the W7H: it came back streaming in well under a minute, yet
+#: stayed excluded from go2rtc for the whole TTL because the failed probe was
+#: cached). A success is stable and earns the long TTL; a failure is only a
+#: hypothesis, and hypotheses get retested quickly.
+PROBE_RETRY_SECONDS = 45.0
+
 #: The first bytes of an FLV file. An open port is NOT evidence of a stream, so
 #: this signature is what the probe actually requires.
 FLV_SIGNATURE = b"FLV\x01"
@@ -296,7 +307,8 @@ class Go2rtc:
             if deadline > now:
                 continue
             available = await probe_stream(ip)
-            self._probes[device.petkit_id] = (now + PROBE_TTL_SECONDS, available)
+            ttl = PROBE_TTL_SECONDS if available else PROBE_RETRY_SECONDS
+            self._probes[device.petkit_id] = (now + ttl, available)
             if available:
                 device.state[STREAM_AVAILABLE] = True
             else:

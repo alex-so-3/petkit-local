@@ -216,6 +216,42 @@ async def test_a_failed_probe_clears_a_previous_yes(tmp_path, monkeypatch):
     assert g.STREAM_AVAILABLE not in d.state
 
 
+async def test_a_failed_probe_is_cached_only_briefly(tmp_path, monkeypatch):
+    """A "no stream" verdict is a hypothesis, not a fact: a device mid-reboot
+    or a stream server that blipped looks identical to one that is truly gone.
+    Holding the failure for the full success TTL turns a one-second blip into
+    a ten-minute outage, so it is cached only for the short retry window."""
+    async def gone(ip, *a, **kw):
+        return False
+
+    monkeypatch.setattr(g, "probe_stream", gone)
+    d = _cam()
+    s = _sidecar(_registry(d), tmp_path)
+    before = g.time.monotonic()
+    await s.refresh_probes()
+    deadline, verdict = s._probes[d.petkit_id]
+    assert verdict is False
+    assert deadline - before == pytest.approx(g.PROBE_RETRY_SECONDS, abs=2)
+    assert deadline - before < g.PROBE_TTL_SECONDS
+
+
+async def test_a_successful_probe_is_cached_for_the_full_ttl(tmp_path, monkeypatch):
+    """The mirror image: a "stream present" verdict is stable, so it earns the
+    long TTL and is not re-probed on every pass (probing costs the device's one
+    connection)."""
+    async def ok(ip, *a, **kw):
+        return True
+
+    monkeypatch.setattr(g, "probe_stream", ok)
+    d = _cam()
+    s = _sidecar(_registry(d), tmp_path)
+    before = g.time.monotonic()
+    await s.refresh_probes()
+    deadline, verdict = s._probes[d.petkit_id]
+    assert verdict is True
+    assert deadline - before == pytest.approx(g.PROBE_TTL_SECONDS, abs=2)
+
+
 # --- the child process ------------------------------------------------------
 
 async def test_stop_is_idempotent_and_safe_before_any_start(tmp_path):
