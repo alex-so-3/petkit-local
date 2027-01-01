@@ -510,6 +510,14 @@ def handle_ha_command(device: Device, entity: EntityDef, payload: str) -> Comman
 
     comp = entity.component
 
+    if comp == "light" and entity.key == "illuminator" and device.device_type == "t4":
+        # Verified start/end on T4 1.690. lightMode controls the display.
+        if payload == "ON":
+            return _litter_start(7)
+        if payload == "OFF":
+            return _litter_end(7)
+        return None
+
     if comp == "switch" and entity.value_path.startswith(CAPABILITY_VALUE_PREFIX):
         cap = entity.value_path[len(CAPABILITY_VALUE_PREFIX):]
         value = bool(_coerce_switch(payload))

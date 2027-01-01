@@ -100,7 +100,7 @@ class EntityDef:
     @property
     def is_settable(self) -> bool:
         """Entity that accepts commands from HA."""
-        return self.component in ("switch", "button", "number", "select", "text", "time")
+        return self.component in ("light", "switch", "button", "number", "select", "text", "time")
 
     @property
     def setting_field(self) -> str:
@@ -197,7 +197,10 @@ def build_discovery_payload(
 
     cmd = command_topic or command_topic_for(device_id, entity)
 
-    if entity.component == "switch":
+    if entity.component == "light":
+        payload["command_topic"] = cmd
+        payload["state_value_template"] = payload.pop("value_template")
+    elif entity.component == "switch":
         payload["command_topic"] = cmd
         payload["payload_on"] = entity.payload_on
         payload["payload_off"] = entity.payload_off
@@ -287,7 +290,7 @@ def _value_template(entity: EntityDef) -> str:
     # Undefined, and HA logs a "Template variable warning: 'dict object' has
     # no attribute ..." for every publish. Defaulting keeps the rendered value
     # identical while silencing the noise.
-    if entity.component in ("binary_sensor", "switch"):
+    if entity.component in ("binary_sensor", "switch", "light"):
         return "{{ 'ON' if " + accessor + " | default(false) else 'OFF' }}"
     if entity.component == "select":
         return _select_value_template(entity, accessor)

@@ -236,7 +236,13 @@ async def handle_heartbeat(request: web.Request) -> web.Response:
 
     if device:
         device.last_heartbeat = time.time()
-        device.online = True
+        # The logging middleware only announces an offline -> online edge.
+        # Setting the flag here consumes that edge before middleware runs.
+        if not device.online:
+            device.online = True
+            on_seen = request.app.get("on_device_seen")
+            if on_seen is not None:
+                await on_seen(device)
         note_iot_status(device, request)
 
         cmds = device.pop_commands()

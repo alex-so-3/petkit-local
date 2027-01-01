@@ -189,6 +189,14 @@ CATEGORY_SPECS: dict[str, CategorySpec] = {
             # The Purobot Ultra is the only litter box with a bagging
             # mechanism, and the only one that reports its state.
             ("t6", (*LITTER_T6_BUTTONS, *LITTER_PACKAGING_SENSORS)),
+            ("t4", (
+                EntityDef(component="light", key="illuminator", name="Illuminator",
+                          value_path="state.lightOn", icon="mdi:lightbulb"),
+                EntityDef(component="sensor", key="k3_battery", name="K3 Battery",
+                          value_path="state.k3Battery", device_class="battery", unit="%"),
+                EntityDef(component="sensor", key="k3_liquid", name="K3 Liquid",
+                          value_path="state.k3Liquid", unit="%", icon="mdi:water"),
+            )),
         ),
         # The Purobot Ultra has no N50 cartridge, so the button that claims to
         # reset one cannot be right on this model — and it is not merely inert.

@@ -207,7 +207,10 @@ def parse_state_report(device_type: str, body: dict[str, Any]) -> dict[str, Any]
     if device_type in ("t5", "t6", "t7"):
         return _parse_litter_camera(body)
     if device_type in ("t3", "t4"):
-        return _parse_litter_esp32(body)
+        state = _parse_litter_esp32(body)
+        if device_type == "t4":
+            _extract_t4(body, state)
+        return state
     if device_type in ("d4h", "d4sh", "d4", "d3", "d4s", "feeder", "feedermini"):
         return _parse_feeder(body, device_type)
     if device_type in ("w4", "w5", "ctw2", "ctw3", "w7h"):
@@ -348,7 +351,9 @@ def _extract_wifi_rssi(body: dict[str, Any], state: dict[str, Any]) -> None:
     """
     wifi = dig(body, "wifi", default={})
     if isinstance(wifi, dict):
-        state["rssi"] = wifi.get("rsq", wifi.get("rssi", state.get("rssi")))
+        strength = wifi.get("rsq", wifi.get("rssi"))
+        if strength is not None:
+            state["rssi"] = strength
 
 
 def _parse_content_field(body: dict[str, Any], state: dict[str, Any]) -> None:
@@ -436,6 +441,18 @@ def _parse_litter_camera(body: dict[str, Any]) -> dict[str, Any]:
     _extract_ip(body, state)
     _extract_wifi_rssi(body, state)
     return state
+
+
+def _extract_t4(body: dict[str, Any], state: dict[str, Any]) -> None:
+    """T4 1.690 sends light_state and reports a paired K3 in the parent snapshot."""
+    if "light_state" in body:
+        state["lightOn"] = int(bool(body["light_state"]))
+    if body.get("k3Id"):
+        battery, liquid = body.get("battery"), body.get("liquid")
+        if type(battery) is int and 0 <= battery <= 100:
+            state["k3Battery"] = battery
+        if type(liquid) is int and 0 <= liquid <= 100:
+            state["k3Liquid"] = liquid
 
 
 def _parse_litter_esp32(body: dict[str, Any]) -> dict[str, Any]:
@@ -648,6 +665,8 @@ def normalize_property_params(device_type: str, params: dict[str, Any]) -> dict[
     # of a property post exactly as they do in a state report, so one helper
     # serves both -- which is the point, see `_extract_shared`.
     _extract_shared(params, flat)
+    if device_type.lower() == "t4":
+        _extract_t4(params, flat)
 
     _extract_error_flags(params, flat, device_type)
 
